@@ -1,0 +1,155 @@
+using UnityEngine;
+
+namespace RoverHaven
+{
+    /// <summary>
+    /// 采集系统：检测基地车附近（默认7米）最近的可用资源节点，或邻近的水体；
+    /// 按 E / 点击HUD采集按钮进行短通道采集（带进度），产出进入玩家背包。
+    /// </summary>
+    [DefaultExecutionOrder(-30)]
+    public class GatheringSystem : MonoBehaviour
+    {
+        public static GatheringSystem Instance { get; private set; }
+
+        [Header("参数")]
+        public float gatherRange = 7f;
+        public float channelSeconds = 1.5f;
+        public int yieldPerGather = 3;
+
+        public ResourceNode Target { get; private set; }
+        public bool IsWaterTarget { get; private set; }
+        public bool Gathering { get; private set; }
+        public float Progress01 { get; private set; }
+
+        VehicleController vehicle;
+        TerrainGenerator terrain;
+        PlayerStats player;
+        float channelTimer;
+
+        void Awake()
+        {
+            Instance = this;
+        }
+
+        void Start()
+        {
+            var gm = GameManager.Instance;
+            vehicle = gm != null ? gm.Vehicle : FindObjectOfType<VehicleController>();
+            terrain = gm != null ? gm.Terrain : FindObjectOfType<TerrainGenerator>();
+            player = gm != null ? gm.Player : FindObjectOfType<PlayerStats>();
+        }
+
+        void Update()
+        {
+            if (vehicle == null || terrain == null || !terrain.IsReady) return;
+
+            FindTarget();
+
+            if (Gathering)
+            {
+                bool outOfRange = Target != null
+                    ? Vector3.Distance(GatherOrigin, Target.transform.position) > gatherRange + Target.extraGatherRange + 2f
+                    : !IsWaterTarget;
+                if (outOfRange)
+                {
+                    CancelGather();
+                }
+                else
+                {
+                    channelTimer += Time.deltaTime;
+                    Progress01 = Mathf.Clamp01(channelTimer / channelSeconds);
+                    if (channelTimer >= channelSeconds) CompleteGather();
+                }
+            }
+
+            if (Input.GetKeyDown(KeyCode.E)) TryStartGather();
+        }
+
+        /// <summary>采集原点：步行时为角色位置，否则为基地车位置。</summary>
+        Vector3 GatherOrigin
+        {
+            get
+            {
+                var mode = PlayerModeController.Instance;
+                if (mode != null && mode.OnFoot) return mode.ActivePosition;
+                return vehicle != null ? vehicle.transform.position : Vector3.zero;
+            }
+        }
+
+        void FindTarget()
+        {
+            if (Gathering) return;   // 采集期间锁定目标
+
+            Vector3 vp = GatherOrigin;
+            ResourceNode best = null;
+            float bestD = float.MaxValue;
+
+            var nodes = ResourceNode.All;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                ResourceNode n = nodes[i];
+                if (!n.Available) continue;
+                // 排名按原始距离（近者优先）；大型障碍（如废墟建筑）仅放宽可采范围上限
+                float d = Vector3.Distance(vp, n.transform.position);
+                if (d > gatherRange + n.extraGatherRange) continue;
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = n;
+                }
+            }
+
+            Target = best;
+            IsWaterTarget = best == null && NearWater(vp);
+        }
+
+        bool NearWater(Vector3 p)
+        {
+            for (int d = 0; d < 8; d++)
+            {
+                float ang = d * 45f * Mathf.Deg2Rad;
+                Vector3 q = p + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * 9f;
+                if (q.x < 0f || q.z < 0f || q.x > terrain.WorldSize || q.z > terrain.WorldSize) continue;
+                if (terrain.SampleHeight(q) < terrain.WaterLevelY - 0.5f) return true;
+            }
+            return false;
+        }
+
+        public void TryStartGather()
+        {
+            if (Gathering || (Target == null && !IsWaterTarget)) return;
+            Gathering = true;
+            channelTimer = 0f;
+            Progress01 = 0f;
+        }
+
+        public void CancelGather()
+        {
+            Gathering = false;
+            channelTimer = 0f;
+            Progress01 = 0f;
+        }
+
+        void CompleteGather()
+        {
+            Gathering = false;
+            channelTimer = 0f;
+            Progress01 = 0f;
+
+            if (Target != null)
+            {
+                int got = Target.TryGather(yieldPerGather);
+                if (got > 0)
+                {
+                    player.AddResource(Target.ResourceKey, got);
+                    AudioManager.PlayGatherDone();
+                }
+            }
+            else if (IsWaterTarget)
+            {
+                player.AddResource("water", yieldPerGather);
+                AudioManager.PlayGatherDone();
+            }
+        }
+    }
+}

@@ -1,0 +1,122 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace RoverHaven
+{
+    /// <summary>
+    /// 游戏时间系统：现实1秒 = 游戏1分钟（即现实1分钟 = 游戏1小时），游戏一天 = 现实24分钟。
+    /// 累计游戏小时跨会话持久化；生存天数 = 累计游戏小时 / 24（从玩家首次打开游戏开始算）。
+    /// 同时驱动昼夜光照（太阳角度、强度、环境光、雾色）。
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    public class TimeSystem : MonoBehaviour
+    {
+        public const float GameMinutesPerRealSecond = 1f;
+
+        const string KeyFirstLaunch = "RoverHaven.FirstLaunchUnix";
+        const string KeyTotalHours = "RoverHaven.TotalGameHours";
+
+        public static TimeSystem Instance { get; private set; }
+
+        public float TotalGameHours { get; private set; }
+        public float DebugTimeScale { get; set; } = 1f;   // 演示/测试用：加速时间流逝
+
+        public int SurvivalDay => Mathf.FloorToInt(TotalGameHours / 24f) + 1;
+        public int CurrentDay => Mathf.FloorToInt(TotalGameHours / 24f) + 1;
+        public float HourOfDay => Mathf.Repeat(TotalGameHours, 24f);
+        public bool IsNight => HourOfDay < 5.5f || HourOfDay > 19.5f;
+
+        Light sun;
+        float saveTimer;
+
+        static readonly Color DayAmbient = new Color(0.52f, 0.55f, 0.60f);
+        static readonly Color NightAmbient = new Color(0.045f, 0.055f, 0.095f);
+        static readonly Color DayFog = new Color(0.62f, 0.66f, 0.72f);
+        static readonly Color NightFog = new Color(0.05f, 0.06f, 0.09f);
+        static readonly Color SunNoonColor = new Color(1f, 0.97f, 0.92f);
+        static readonly Color SunDawnColor = new Color(1f, 0.72f, 0.5f);
+
+        void Awake()
+        {
+            Instance = this;
+
+            if (!PlayerPrefs.HasKey(KeyFirstLaunch))
+                PlayerPrefs.SetString(KeyFirstLaunch, System.DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
+
+            TotalGameHours = PlayerPrefs.GetFloat(KeyTotalHours, 8f);   // 新档从第1天早8点开始
+
+            var sunGo = GameObject.Find("Directional Light");
+            if (sunGo != null) sun = sunGo.GetComponent<Light>();
+            if (sun == null)
+            {
+                var lights = FindObjectsOfType<Light>();
+                foreach (var l in lights)
+                    if (l.type == LightType.Directional) { sun = l; break; }
+            }
+
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+        }
+
+        void Update()
+        {
+            TotalGameHours += Time.deltaTime * (GameMinutesPerRealSecond / 60f) * DebugTimeScale;
+
+            saveTimer += Time.unscaledDeltaTime;
+            if (saveTimer >= 30f)
+            {
+                saveTimer = 0f;
+                Save();
+            }
+
+            ApplyDayNight();
+        }
+
+        void ApplyDayNight()
+        {
+            float h = HourOfDay;
+            // 6点日出、12点正午、18点日落
+            float daylight = Mathf.Clamp01(Mathf.Sin((h - 6f) / 12f * Mathf.PI));
+
+            if (sun != null)
+            {
+                float sunAngle = h / 24f * 360f - 90f;   // 6点时位于地平线、12点时正上方
+                sun.transform.rotation = Quaternion.Euler(sunAngle, 170f, 0f);
+                sun.intensity = Mathf.Lerp(0.02f, 1.15f, daylight);
+                sun.color = Color.Lerp(SunDawnColor, SunNoonColor, daylight);
+            }
+
+            RenderSettings.ambientLight = Color.Lerp(NightAmbient, DayAmbient, daylight);
+            RenderSettings.fogColor = Color.Lerp(NightFog, DayFog, daylight);
+            RenderSettings.fogDensity = Mathf.Lerp(0.0036f, 0.0012f, daylight);
+        }
+
+        void Save()
+        {
+            PlayerPrefs.SetFloat(KeyTotalHours, TotalGameHours);
+        }
+
+        void OnApplicationQuit() => Save();
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) Save();
+        }
+
+        // ---- 调试/测试辅助 ----
+
+        /// <summary>直接跳到当前天的指定小时（0-24）。</summary>
+        public void DebugSetHourOfDay(float hour)
+        {
+            TotalGameHours = (SurvivalDay - 1) * 24f + Mathf.Clamp(hour, 0f, 23.999f);
+        }
+
+        /// <summary>清空时间存档（重置生存天数）。</summary>
+        public void ResetSave()
+        {
+            PlayerPrefs.DeleteKey(KeyTotalHours);
+            TotalGameHours = 8f;
+        }
+    }
+}
