@@ -14,28 +14,45 @@ namespace RoverHaven
         [Range(0f, 1f)] public float upgradeProgress = 0f;
     }
 
-    /// <summary>基地车状态：血量、燃料与模块化部件清单（怪物攻击会扣血并损坏部件耐久）。</summary>
+    /// <summary>基地车状态：血量、燃料与模块化部件清单（怪物攻击会扣血并损坏部件耐久）。
+    /// 初始值由 Resources/Configs/VehicleConfig 提供（部件名称为存档匹配键）。</summary>
     public class VehicleStats : MonoBehaviour
     {
-        public float hp = 200f;
-        public float hpMax = 200f;
-        public float fuel = 78f;
-        public float fuelMax = 100f;
+        public float hp;
+        public float hpMax;
+        public float fuel;
+        public float fuelMax;
 
         [Header("升级加成（由部件升级累积）")]
         public float bonusSpeed = 0f;          // 最高速度加成
         public float bonusTurn = 0f;           // 转向速度加成
         public float bonusTurretDamage = 0f;   // 炮台伤害加成
         public float bonusTurretRange = 0f;    // 炮台射程加成
-        public float survivalBonusPct = 0f;    // 饥渴消耗降低比例（0..0.4）
+        public float survivalBonusPct = 0f;    // 饥渴消耗降低比例（0..上限见成长配置）
 
-        public List<VehiclePart> parts = new List<VehiclePart>
+        public List<VehiclePart> parts = new List<VehiclePart>();
+
+        void Awake()
         {
-            new VehiclePart { displayName = "车体外壳" },
-            new VehiclePart { displayName = "发动机" },
-            new VehiclePart { displayName = "悬挂与轮胎" },
-            new VehiclePart { displayName = "武器挂点", durability = 86f },
-            new VehiclePart { displayName = "生活舱", upgradeProgress = 0.35f },
-        };
+            // 新游戏初始状态：全部件满耐久、1级；继续游戏时由 SaveSystem 覆盖
+            var cfg = GameConfig.Vehicle;
+            hpMax = cfg.hpMax;
+            hp = hpMax;
+            fuelMax = cfg.fuelMax;
+            fuel = cfg.initialFuel;
+
+            parts.Clear();
+            for (int i = 0; i < cfg.parts.Count; i++)
+            {
+                parts.Add(new VehiclePart
+                {
+                    displayName = cfg.parts[i].displayName,
+                    durability = cfg.parts[i].durabilityMax,
+                    durabilityMax = cfg.parts[i].durabilityMax,
+                    level = 1,
+                    upgradeProgress = 0f,
+                });
+            }
+        }
     }
 }

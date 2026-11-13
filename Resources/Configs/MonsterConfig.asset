@@ -1,0 +1,79 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8c152aa950df5ed4d997521b632215cc, type: 3}
+  m_Name: MonsterConfig
+  m_EditorClassIdentifier: 
+  spawnInterval: 2.5
+  nightSpawnIntervalMul: 0.5
+  capZombie: 10
+  capBeast: 8
+  capInsect: 6
+  nightCapMul: 1.6
+  minSpawnDist: 32
+  maxSpawnDist: 75
+  despawnDist: 170
+  difficultyPerDay: 0.08
+  spawnEdgeMargin: 8
+  spawnAboveWater: 0.6
+  monsterRadius: 0.85
+  wanderRadius: 16
+  wanderIntervalMin: 3
+  wanderIntervalMax: 7
+  wanderSpeedFraction: 0.45
+  separationRadius: 1.4
+  separationStrength: 0.8
+  deepWaterMargin: 0.4
+  zombieNearSteelRadius: 60
+  beastMaxHeight: 42
+  insectWaterCheckRadius: 12
+  zombie:
+    displayName: "\u4E27\u5C38"
+    hp: 30
+    moveSpeed: 3.6
+    damage: 4
+    partDamage: 2
+    attackInterval: 1.5
+    attackRange: 3.2
+    detectRange: 30
+    coinMin: 8
+    coinMax: 14
+    foodLootChance: 0
+    foodLootMin: 1
+    foodLootMax: 2
+  beast:
+    displayName: "\u53D8\u5F02\u91CE\u517D"
+    hp: 55
+    moveSpeed: 7.5
+    damage: 8
+    partDamage: 4
+    attackInterval: 1.6
+    attackRange: 3.2
+    detectRange: 34
+    coinMin: 18
+    coinMax: 30
+    foodLootChance: 0.5
+    foodLootMin: 1
+    foodLootMax: 2
+  insect:
+    displayName: "\u5DE8\u578B\u6606\u866B"
+    hp: 40
+    moveSpeed: 5
+    damage: 6
+    partDamage: 3
+    attackInterval: 1.3
+    attackRange: 3.2
+    detectRange: 28
+    coinMin: 12
+    coinMax: 22
+    foodLootChance: 0
+    foodLootMin: 1
+    foodLootMax: 2

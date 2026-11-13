@@ -5,40 +5,14 @@ namespace RoverHaven
 {
     /// <summary>
     /// 合成台：将基础资源按配方转化为紧缺资源。
+    /// 配方见 Resources/Configs/EconomyConfig（GameConfig.Economy.recipes）。
     /// </summary>
     public class CraftingSystem : MonoBehaviour
     {
         public static CraftingSystem Instance { get; private set; }
 
-        public class Recipe
-        {
-            public string resultKey;
-            public int resultAmount = 1;
-            public string[] costKeys;
-            public int[] costAmounts;
-        }
-
-        public static readonly List<Recipe> Recipes = new List<Recipe>
-        {
-            new Recipe
-            {
-                resultKey = "steel", resultAmount = 1,
-                costKeys = new[] { "stone", "fuel" },
-                costAmounts = new[] { 2, 1 },
-            },
-            new Recipe
-            {
-                resultKey = "fuel", resultAmount = 1,
-                costKeys = new[] { "wood" },
-                costAmounts = new[] { 3 },
-            },
-            new Recipe
-            {
-                resultKey = "medicine", resultAmount = 1,
-                costKeys = new[] { "food", "water" },
-                costAmounts = new[] { 2, 1 },
-            },
-        };
+        /// <summary>当前全部配方（来自经济配置）。</summary>
+        public static IReadOnlyList<RecipeDef> Recipes => GameConfig.Economy.recipes;
 
         PlayerStats player;
 
@@ -56,13 +30,15 @@ namespace RoverHaven
         public bool CanCraft(int index)
         {
             if (player == null) return false;
-            if (index < 0 || index >= Recipes.Count) return false;
+            var recipes = GameConfig.Economy.recipes;
+            if (index < 0 || index >= recipes.Count) return false;
 
-            var r = Recipes[index];
-            for (int i = 0; i < r.costKeys.Length; i++)
+            var r = recipes[index];
+            for (int i = 0; i < r.costs.Length; i++)
             {
-                var item = player.FindBackpackItem(r.costKeys[i]);
-                if (item == null || item.amount < r.costAmounts[i]) return false;
+                if (r.costs[i].amount <= 0) continue;
+                var item = player.FindBackpackItem(EconomyConfig.Key(r.costs[i].type));
+                if (item == null || item.amount < r.costs[i].amount) return false;
             }
             return true;
         }
@@ -71,26 +47,19 @@ namespace RoverHaven
         {
             if (!CanCraft(index)) return false;
 
-            var r = Recipes[index];
-            for (int i = 0; i < r.costKeys.Length; i++)
-                player.ConsumeResource(r.costKeys[i], r.costAmounts[i]);
-            player.AddResource(r.resultKey, r.resultAmount);
+            var r = GameConfig.Economy.recipes[index];
+            for (int i = 0; i < r.costs.Length; i++)
+            {
+                if (r.costs[i].amount <= 0) continue;
+                player.ConsumeResource(EconomyConfig.Key(r.costs[i].type), r.costs[i].amount);
+            }
+            player.AddResource(EconomyConfig.Key(r.result), r.resultAmount);
             return true;
         }
 
         public static string ResourceDisplayName(string key)
         {
-            switch (key)
-            {
-                case "water": return "水";
-                case "food": return "食物";
-                case "wood": return "木材";
-                case "stone": return "石材";
-                case "steel": return "钢材";
-                case "fuel": return "燃料";
-                case "medicine": return "药品";
-                default: return key;
-            }
+            return EconomyConfig.DisplayName(EconomyConfig.TypeOf(key));
         }
     }
 }

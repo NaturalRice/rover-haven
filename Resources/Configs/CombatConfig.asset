@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91f28cdd6c86a1645ac0c9bd63366aa0, type: 3}
+  m_Name: CombatConfig
+  m_EditorClassIdentifier: 
+  turretRange: 20
+  turretFireInterval: 0.6
+  turretDamage: 10
+  projectileSpeed: 90
+  aimToleranceDeg: 14
+  turretYawSpeed: 320
+  turretPitchSpeed: 160
+  turretPitchMin: -12
+  turretPitchMax: 20
+  deployedRangeBonus: 8
+  deployedDamageMul: 1.25
+  deployedFireIntervalMul: 0.8
+  projectileLife: 1.4
+  projectileHitRadius: 1.26
+  crushSpeedThreshold: 6
+  crushDamageFactor: 1.6
+  crushRadius: 2.6

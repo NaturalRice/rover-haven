@@ -8,18 +8,11 @@ namespace RoverHaven
     /// - 贴地：采样地形高度与法线，平滑对齐
     /// - 简易圆形障碍推挤（树木/岩石/废墟建筑）；深水阻挡
     /// - 燃料消耗；夜间自动开启车头灯；左下小画面相机管理
+    /// 驾驶参数见 Resources/Configs/VehicleConfig（GameConfig.Vehicle）。
     /// </summary>
     [DefaultExecutionOrder(10)]
     public class VehicleController : MonoBehaviour
     {
-        [Header("驾驶参数")]
-        public float maxSpeed = 17f;
-        public float maxReverseSpeed = 7f;
-        public float acceleration = 8f;
-        public float braking = 15f;
-        public float turnDegreesPerSec = 55f;
-        public float fuelPerMeter = 0.01f;
-
         [Header("引用")]
         public Transform frontWheelPivotL;
         public Transform frontWheelPivotR;
@@ -42,7 +35,7 @@ namespace RoverHaven
         {
             if (!IsDeployed)
             {
-                if (Mathf.Abs(speed) > 1.5f) return;   // 需停稳
+                if (Mathf.Abs(speed) > GameConfig.Vehicle.deployMaxSpeed) return;   // 需停稳
                 IsDeployed = true;
             }
             else
@@ -61,7 +54,6 @@ namespace RoverHaven
         }
 
         const float RideHeight = 0.02f;
-        const float VehicleRadius = 2.4f;
 
         VehicleStats stats;
         TerrainGenerator terrain;
@@ -95,6 +87,7 @@ namespace RoverHaven
                 spawned = true;
             }
 
+            var cfg = GameConfig.Vehicle;
             Vector2 input = ReadInput();
             float dt = Time.deltaTime;
             float throttle = input.y;   // W前进 / S倒车
@@ -104,15 +97,16 @@ namespace RoverHaven
             bool inputLocked = destroyed || IsDeployed || onFoot;   // 损毁/已部署/已下车时锁定驾驶
 
             // 升级加成
-            float effMaxSpeed = maxSpeed + (stats != null ? stats.bonusSpeed : 0f);
-            float effTurn = turnDegreesPerSec + (stats != null ? stats.bonusTurn : 0f);
+            float effMaxSpeed = cfg.maxSpeed + (stats != null ? stats.bonusSpeed : 0f);
+            float effTurn = cfg.turnDegreesPerSec + (stats != null ? stats.bonusTurn : 0f);
 
             // 转向：A/D 旋转车头（与相机视角无关）；倒车时左右反转（真实汽车倒车摆头规律）
             if (!OutOfFuel && !inputLocked && Mathf.Abs(steer) > 0.02f)
             {
                 bool reversing = speed < -0.05f || (Mathf.Abs(speed) <= 0.05f && throttle < -0.02f);
                 float steerSign = reversing ? -1f : 1f;
-                float speedFactor = 0.3f + 0.7f * Mathf.Clamp01(Mathf.Abs(speed) / 6f);
+                float speedFactor = cfg.lowSpeedSteerFactor
+                    + (1f - cfg.lowSpeedSteerFactor) * Mathf.Clamp01(Mathf.Abs(speed) / Mathf.Max(0.01f, cfg.steerFullSpeedAt));
                 headingYaw += steer * steerSign * effTurn * speedFactor * dt;
             }
             steerVisual = Mathf.MoveTowards(steerVisual, Mathf.Abs(steer) > 0.02f ? steer : 0f, dt * 5f);
@@ -120,20 +114,20 @@ namespace RoverHaven
             // 速度：W沿车头前进 / S倒车
             float targetSpeed = 0f;
             if (!OutOfFuel && !inputLocked && input.sqrMagnitude > 0.02f)
-                targetSpeed = throttle >= 0f ? throttle * effMaxSpeed : throttle * maxReverseSpeed;
-            float rate = Mathf.Abs(targetSpeed) > Mathf.Abs(speed) ? acceleration : braking;
+                targetSpeed = throttle >= 0f ? throttle * effMaxSpeed : throttle * cfg.maxReverseSpeed;
+            float rate = Mathf.Abs(targetSpeed) > Mathf.Abs(speed) ? cfg.acceleration : cfg.braking;
             speed = Mathf.MoveTowards(speed, targetSpeed, rate * dt);
 
             // 位移与障碍
             Vector3 fwd = Quaternion.Euler(0f, headingYaw, 0f) * Vector3.forward;
             Vector3 candidate = transform.position + fwd * (speed * dt);
-            bool pushed = WorldObstacles.PushOut(ref candidate, VehicleRadius);
-            if (pushed) speed *= 0.6f;
+            bool pushed = WorldObstacles.PushOut(ref candidate, cfg.vehicleRadius);
+            if (pushed) speed *= cfg.obstacleSpeedFactor;
             candidate.x = Mathf.Clamp(candidate.x, 6f, terrain.WorldSize - 6f);
             candidate.z = Mathf.Clamp(candidate.z, 6f, terrain.WorldSize - 6f);
 
             float candY = terrain.SampleHeight(candidate);
-            if (candY < terrain.WaterLevelY - 0.35f)
+            if (candY < terrain.WaterLevelY - cfg.deepWaterBlockDepth)
             {
                 speed *= 0.2f;   // 深水阻挡
             }
@@ -154,7 +148,7 @@ namespace RoverHaven
 
             // 燃料（前进/倒车均按里程消耗）
             if (Mathf.Abs(speed) > 0.05f && stats != null)
-                stats.fuel = Mathf.Max(0f, stats.fuel - Mathf.Abs(speed) * dt * fuelPerMeter);
+                stats.fuel = Mathf.Max(0f, stats.fuel - Mathf.Abs(speed) * dt * cfg.fuelPerMeter);
 
             // 前轮转向视觉
             float steerAngle = steerVisual * 32f;
@@ -184,9 +178,20 @@ namespace RoverHaven
         {
             if (miniViewCamera == null) return;
 
-            if (miniRT == null)
+            // 渲染纹理尺寸跟随左下小画面尺寸（UIConfig.miniView × 倍率），
+            // 保证画面比例与显示区域一致（现为 280×150），不会拉伸变形
+            var ui = GameConfig.UI;
+            int rtW = Mathf.Max(64, Mathf.RoundToInt(Mathf.Max(1f, ui.miniView.width) * Mathf.Max(1f, ui.miniViewSuperSample)));
+            int rtH = Mathf.Max(64, Mathf.RoundToInt(Mathf.Max(1f, ui.miniView.height) * Mathf.Max(1f, ui.miniViewSuperSample)));
+
+            if (miniRT == null || miniRT.width != rtW || miniRT.height != rtH)
             {
-                miniRT = new RenderTexture(256, 256, 16, RenderTextureFormat.ARGB32);
+                if (miniRT != null)
+                {
+                    miniViewCamera.targetTexture = null;
+                    miniRT.Release();
+                }
+                miniRT = new RenderTexture(rtW, rtH, 16, RenderTextureFormat.ARGB32);
                 miniRT.Create();
                 miniViewCamera.targetTexture = miniRT;
             }

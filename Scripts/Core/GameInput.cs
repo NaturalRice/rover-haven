@@ -9,17 +9,12 @@ namespace RoverHaven
     /// - 驾驶：WASD/方向键；移动端为左半屏浮动摇杆。
     /// - 视角：Q/E 或鼠标右键拖动环绕；移动端为右半屏拖动环绕。
     /// - 缩放：滚轮；移动端双指捏合。
+    /// 灵敏度见 Resources/Configs/SystemConfig（GameConfig.Settings 输入部分）。
     /// </summary>
     [DefaultExecutionOrder(-40)]
     public class GameInput : MonoBehaviour
     {
         public static GameInput Instance { get; private set; }
-
-        [Header("灵敏度")]
-        public float orbitDegreesPerPixel = 0.22f;   // 每像素拖动对应的环绕角度
-        public float keyboardOrbitDegPerSec = 45f;
-        public float joystickRadius = 110f;
-        public float joystickDeadZone = 0.14f;
 
         public Vector2 Move { get; private set; }        // 归一化驾驶输入（相机相对）
         public Vector2 LookDelta { get; private set; }   // 本帧视角拖动增量（像素）
@@ -52,17 +47,18 @@ namespace RoverHaven
             ReadMouse();
             ReadTouch();
 
+            var settings = GameConfig.Settings;
             if (JoystickActive && joystickFinger != -1)
             {
-                Vector2 norm = (JoystickPos - JoystickOrigin) / joystickRadius;
+                Vector2 norm = (JoystickPos - JoystickOrigin) / settings.joystickRadius;
                 float len = norm.magnitude;
-                if (len < joystickDeadZone)
+                if (len < settings.joystickDeadZone)
                 {
                     norm = Vector2.zero;
                 }
                 else
                 {
-                    norm = norm / len * Mathf.Clamp01((len - joystickDeadZone) / (1f - joystickDeadZone));
+                    norm = norm / len * Mathf.Clamp01((len - settings.joystickDeadZone) / (1f - settings.joystickDeadZone));
                 }
                 Move = Vector2.ClampMagnitude(norm, 1f);
             }
@@ -84,8 +80,9 @@ namespace RoverHaven
             if (Input.GetKey(KeyCode.E)) orbit += 1f;
             if (orbit != 0f)
             {
+                var settings = GameConfig.Settings;
                 // 折算为等效像素，供 CameraRig 按 orbitDegreesPerPixel 换算
-                float px = orbit * keyboardOrbitDegPerSec / orbitDegreesPerPixel * Time.deltaTime;
+                float px = orbit * settings.keyboardOrbitDegPerSec / settings.orbitDegreesPerPixel * Time.deltaTime;
                 LookDelta += new Vector2(px, 0f);
             }
             return m;

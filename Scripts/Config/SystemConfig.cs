@@ -1,0 +1,50 @@
+using UnityEngine;
+
+namespace RoverHaven
+{
+    /// <summary>系统配置：时间流速、夜晚边界、存档间隔、相机、输入与音频音量。资产：Resources/Configs/SystemConfig。</summary>
+    [CreateAssetMenu(fileName = "SystemConfig", menuName = "末日基地车/系统配置")]
+    public class SystemConfig : ScriptableObject
+    {
+        [Header("时间")]
+        [Tooltip("现实1秒 = 游戏X分钟（1=现实1分钟游戏1小时）")] public float gameMinutesPerRealSecond = 1f;
+        [Tooltip("新游戏开始的时刻（0-24）")] public float newGameStartHour = 8f;
+        [Tooltip("夜晚结束时刻")] public float nightEndHour = 5.5f;
+        [Tooltip("夜晚开始时刻")] public float nightStartHour = 19.5f;
+
+        [Header("存档")]
+        [Tooltip("自动存档间隔（秒），同时用于时间 PlayerPrefs 持久化")] public float autoSaveIntervalSeconds = 30f;
+
+        [Header("相机")]
+        public float cameraDefaultDistance = 26f;
+        public float cameraMinDistance = 11f;
+        public float cameraMaxDistance = 52f;
+        public float cameraDefaultPitch = 46f;
+        public float cameraPitchMin = 28f;
+        public float cameraPitchMax = 72f;
+        public float cameraFollowSpeed = 9f;
+        [Tooltip("每像素拖动对应的环绕角度")] public float orbitDegreesPerPixel = 0.22f;
+        [Tooltip("每像素拖动对应的俯仰角度")] public float pitchPerPixel = 0.12f;
+        [Tooltip("缩放灵敏度")] public float zoomFactorPerPixel = 0.0011f;
+        [Tooltip("相机最低离地高度")] public float cameraGroundClearance = 2.4f;
+        [Tooltip("视线焦点高于目标的高度")] public float cameraLookHeight = 1.6f;
+
+        [Header("输入")]
+        [Tooltip("Q/E 键盘环绕速度（度/秒）")] public float keyboardOrbitDegPerSec = 45f;
+        [Tooltip("虚拟摇杆可拖出半径（像素）")] public float joystickRadius = 110f;
+        [Tooltip("虚拟摇杆死区")] public float joystickDeadZone = 0.14f;
+
+        [Header("音频")]
+        [Tooltip("音效总音量")] [Range(0f, 1f)] public float sfxVolume = 0.8f;
+        [Tooltip("BGM总音量")] [Range(0f, 1f)] public float bgmVolume = 0.35f;
+        [Tooltip("UI点击音效相对音量")] [Range(0f, 1f)] public float uiClickVolumeScale = 0.6f;
+        [Tooltip("引擎循环最大音量")] [Range(0f, 1f)] public float engineMaxVolume = 0.6f;
+        [Tooltip("引擎音量达到最大的车速")] public float engineFullSpeedAt = 17f;
+        public float enginePitchMin = 0.85f;
+        [Tooltip("引擎音调随车速的变化量")] public float enginePitchRange = 0.35f;
+        [Tooltip("下车/部署时引擎音量衰减比例")] [Range(0f, 1f)] public float engineMuffledFactor = 0.3f;
+        [Range(0f, 1f)] public float turretShotVolume = 0.7f;
+        [Range(0f, 1f)] public float monsterGrowlVolume = 0.8f;
+        [Range(0f, 1f)] public float monsterDeathVolume = 0.95f;
+    }
+}

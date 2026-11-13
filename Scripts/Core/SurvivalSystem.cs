@@ -5,26 +5,12 @@ namespace RoverHaven
     /// <summary>
     /// 生存消耗系统：饥饿/口渴随游戏时间上升，满值后持续扣血；
     /// 支持进食（食物）、饮水（水）、治疗（药品）与为基地车加注（燃料）。
+    /// 参数见 Resources/Configs/SurvivalConfig（GameConfig.Survival）。
     /// </summary>
     [DefaultExecutionOrder(-20)]
     public class SurvivalSystem : MonoBehaviour
     {
         public static SurvivalSystem Instance { get; private set; }
-
-        [Header("速率（每游戏小时）")]
-        public float hungerPerHour = 8.5f;     // 饥饿上升
-        public float thirstPerHour = 12f;      // 口渴上升
-        public float starveHpPerHour = 4f;     // 饥饿满时扣血
-        public float dehydrateHpPerHour = 8f;  // 口渴满时扣血
-
-        [Header("动作效果")]
-        public float eatHungerReduction = 40f;
-        public float drinkThirstReduction = 40f;
-        public float medicineHpRestore = 35f;
-        public float vehicleFuelPerItem = 10f; // 每份燃料加注的能量
-        public const int RepairSteelCost = 2;   // 维修消耗钢材
-        public float repairHpRestore = 40f;     // 每次维修恢复血量
-        public float repairPartRestore = 15f;    // 每次维修恢复部件耐久
 
         public float Hunger { get; private set; }
         public float Thirst { get; private set; }
@@ -49,17 +35,18 @@ namespace RoverHaven
             var clock = TimeSystem.Instance;
             if (clock == null) return;
 
+            var cfg = GameConfig.Survival;
             float gameHours = Time.deltaTime * (TimeSystem.GameMinutesPerRealSecond / 60f) * clock.DebugTimeScale;
 
             // 生活舱升级：饥渴消耗降低
             float survivalFactor = 1f - Mathf.Clamp01(vehicleStats != null ? vehicleStats.survivalBonusPct : 0f);
 
-            Hunger = Mathf.Min(100f, Hunger + hungerPerHour * survivalFactor * gameHours);
-            Thirst = Mathf.Min(100f, Thirst + thirstPerHour * survivalFactor * gameHours);
+            Hunger = Mathf.Min(cfg.hungerThirstMax, Hunger + cfg.hungerPerHour * survivalFactor * gameHours);
+            Thirst = Mathf.Min(cfg.hungerThirstMax, Thirst + cfg.thirstPerHour * survivalFactor * gameHours);
 
             float hpDrain = 0f;
-            if (Hunger >= 99.9f) hpDrain += starveHpPerHour;
-            if (Thirst >= 99.9f) hpDrain += dehydrateHpPerHour;
+            if (Hunger >= cfg.hungerThirstMax - 0.1f) hpDrain += cfg.starveHpPerHour;
+            if (Thirst >= cfg.hungerThirstMax - 0.1f) hpDrain += cfg.dehydrateHpPerHour;
             if (hpDrain > 0f && player != null)
                 player.hp = Mathf.Max(0f, player.hp - hpDrain * gameHours);
         }
@@ -68,22 +55,25 @@ namespace RoverHaven
 
         public bool TryEat()
         {
+            var cfg = GameConfig.Survival;
             if (player == null || !player.ConsumeResource("food", 1)) return false;
-            Hunger = Mathf.Max(0f, Hunger - eatHungerReduction);
+            Hunger = Mathf.Max(0f, Hunger - cfg.eatHungerReduction);
             return true;
         }
 
         public bool TryDrink()
         {
+            var cfg = GameConfig.Survival;
             if (player == null || !player.ConsumeResource("water", 1)) return false;
-            Thirst = Mathf.Max(0f, Thirst - drinkThirstReduction);
+            Thirst = Mathf.Max(0f, Thirst - cfg.drinkThirstReduction);
             return true;
         }
 
         public bool TryUseMedicine()
         {
+            var cfg = GameConfig.Survival;
             if (player == null || !player.ConsumeResource("medicine", 1)) return false;
-            player.hp = Mathf.Min(player.hpMax, player.hp + medicineHpRestore);
+            player.hp = Mathf.Min(player.hpMax, player.hp + cfg.medicineHpRestore);
             return true;
         }
 
@@ -98,7 +88,7 @@ namespace RoverHaven
             if (stats == null || stats.fuel >= stats.fuelMax - 0.01f) return false;
             if (!player.ConsumeResource("fuel", 1)) return false;
 
-            stats.fuel = Mathf.Min(stats.fuelMax, stats.fuel + vehicleFuelPerItem);
+            stats.fuel = Mathf.Min(stats.fuelMax, stats.fuel + GameConfig.Survival.vehicleFuelPerItem);
             return true;
         }
 
@@ -111,26 +101,28 @@ namespace RoverHaven
 
             var stats = veh.GetComponent<VehicleStats>();
             if (stats == null || stats.hp >= stats.hpMax) return false;
-            if (!player.ConsumeResource("steel", RepairSteelCost)) return false;
+            if (!player.ConsumeResource("steel", GameConfig.Survival.repairSteelCost)) return false;
 
-            stats.hp = Mathf.Min(stats.hpMax, stats.hp + repairHpRestore);
+            var cfg = GameConfig.Survival;
+            stats.hp = Mathf.Min(stats.hpMax, stats.hp + cfg.repairHpRestore);
             for (int i = 0; i < stats.parts.Count; i++)
-                stats.parts[i].durability = Mathf.Min(stats.parts[i].durabilityMax, stats.parts[i].durability + repairPartRestore);
+                stats.parts[i].durability = Mathf.Min(stats.parts[i].durabilityMax, stats.parts[i].durability + cfg.repairPartRestore);
             return true;
         }
 
         // ---- 调试/演示 ----
+
         public void DebugSet(float hunger, float thirst)
         {
-            Hunger = Mathf.Clamp(hunger, 0f, 100f);
-            Thirst = Mathf.Clamp(thirst, 0f, 100f);
+            Set(hunger, thirst);
         }
 
         /// <summary>读档用：直接设置饥饿/口渴。</summary>
         public void Set(float hunger, float thirst)
         {
-            Hunger = Mathf.Clamp(hunger, 0f, 100f);
-            Thirst = Mathf.Clamp(thirst, 0f, 100f);
+            float max = GameConfig.Survival.hungerThirstMax;
+            Hunger = Mathf.Clamp(hunger, 0f, max);
+            Thirst = Mathf.Clamp(thirst, 0f, max);
         }
     }
 }

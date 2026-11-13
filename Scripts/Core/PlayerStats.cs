@@ -23,34 +23,40 @@ namespace RoverHaven
         }
     }
 
-    /// <summary>玩家状态：生命、钱币与随身资源（采集产出进入背包，动作消耗从背包扣除）。</summary>
+    /// <summary>玩家状态：生命、钱币与随身资源（采集产出进入背包，动作消耗从背包扣除）。
+    /// 初始值由 Resources/Configs/SurvivalConfig 与 EconomyConfig 提供，继续游戏时由 SaveSystem 覆盖。</summary>
     public class PlayerStats : MonoBehaviour
     {
-        public float hp = 100f;
-        public float hpMax = 100f;
-        public int coins = 1288;
+        public float hp;
+        public float hpMax;
+        public int coins;
 
-        public List<ResourceItem> backpack = new List<ResourceItem>
-        {
-            new ResourceItem("water", "水", 12, new Color(0.22f, 0.55f, 0.9f)),
-            new ResourceItem("food", "食物", 8, new Color(0.85f, 0.6f, 0.25f)),
-            new ResourceItem("wood", "木材", 25, new Color(0.55f, 0.38f, 0.22f)),
-            new ResourceItem("stone", "石材", 40, new Color(0.55f, 0.55f, 0.58f)),
-            new ResourceItem("steel", "钢材", 15, new Color(0.38f, 0.42f, 0.52f)),
-            new ResourceItem("fuel", "燃料", 10, new Color(0.9f, 0.45f, 0.1f)),
-            new ResourceItem("medicine", "药品", 3, new Color(0.85f, 0.25f, 0.3f)),
-        };
+        public List<ResourceItem> backpack = new List<ResourceItem>();
+        public List<ResourceItem> baseInventory = new List<ResourceItem>();
 
-        public List<ResourceItem> baseInventory = new List<ResourceItem>
+        void Awake()
         {
-            new ResourceItem("water", "水", 40, new Color(0.22f, 0.55f, 0.9f)),
-            new ResourceItem("food", "食物", 20, new Color(0.85f, 0.6f, 0.25f)),
-            new ResourceItem("wood", "木材", 120, new Color(0.55f, 0.38f, 0.22f)),
-            new ResourceItem("stone", "石材", 200, new Color(0.55f, 0.55f, 0.58f)),
-            new ResourceItem("steel", "钢材", 80, new Color(0.38f, 0.42f, 0.52f)),
-            new ResourceItem("fuel", "燃料", 35, new Color(0.9f, 0.45f, 0.1f)),
-            new ResourceItem("medicine", "药品", 6, new Color(0.85f, 0.25f, 0.3f)),
-        };
+            var survival = GameConfig.Survival;
+            var economy = GameConfig.Economy;
+            hpMax = survival.playerHpMax;
+            hp = hpMax;
+            coins = survival.playerStartCoins;
+
+            backpack = BuildInitial(economy, true);
+            baseInventory = BuildInitial(economy, false);
+        }
+
+        static List<ResourceItem> BuildInitial(EconomyConfig economy, bool backpackMode)
+        {
+            var list = new List<ResourceItem>();
+            for (int i = 0; i < economy.resources.Count; i++)
+            {
+                var def = economy.resources[i];
+                int amount = backpackMode ? def.startBackpack : def.startBase;
+                list.Add(new ResourceItem(EconomyConfig.Key(def.type), def.displayName, amount, def.iconColor));
+            }
+            return list;
+        }
 
         public ResourceItem FindBackpackItem(string key)
         {

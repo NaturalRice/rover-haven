@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8602053cdc3b8e446a6a79e9901a36bc, type: 3}
+  m_Name: SurvivalConfig
+  m_EditorClassIdentifier: 
+  hungerPerHour: 8.5
+  thirstPerHour: 12
+  starveHpPerHour: 4
+  dehydrateHpPerHour: 8
+  hungerThirstMax: 100
+  eatHungerReduction: 40
+  drinkThirstReduction: 40
+  medicineHpRestore: 35
+  vehicleFuelPerItem: 10
+  repairSteelCost: 2
+  repairHpRestore: 40
+  repairPartRestore: 15
+  playerHpMax: 100
+  playerStartCoins: 1288
+  avatarMoveSpeed: 5
+  enterVehicleRange: 9
+  deathRestoreHp: 50
+  footCameraDistance: 15
+  vehicleCameraDistance: 26
+  exitSideOffset: 3.6
+  exitFrontBackOffset: 4.5
+  modeSwitchCooldown: 0.25
+  avatarWadeDepth: 0.3

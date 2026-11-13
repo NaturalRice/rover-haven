@@ -4,6 +4,7 @@ namespace RoverHaven
 {
     /// <summary>
     /// 炮台投射物：直线飞行，命中最近怪物造成伤害与命中闪光，超时自毁。
+    /// 参数见 Resources/Configs/CombatConfig（GameConfig.Combat）。
     /// </summary>
     public class Projectile : MonoBehaviour
     {
@@ -19,7 +20,7 @@ namespace RoverHaven
             dir = direction;
             speed = projSpeed;
             damage = dmg;
-            life = 1.4f;
+            life = GameConfig.Combat.projectileLife;
         }
 
         void Update()
@@ -33,13 +34,14 @@ namespace RoverHaven
                 return;
             }
 
+            float hitR = GameConfig.Combat.projectileHitRadius;
             var others = MonsterManager.Alive;
             for (int i = 0; i < others.Count; i++)
             {
                 Monster m = others[i];
                 if (m == null || m.IsDead) continue;
                 Vector3 toM = m.transform.position + Vector3.up * 0.8f - transform.position;
-                if (toM.sqrMagnitude < 1.6f)   // ~1.26m 命中半径
+                if (toM.sqrMagnitude < hitR * hitR)
                 {
                     m.TakeDamage(damage);
                     SpawnHitFlash();

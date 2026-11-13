@@ -5,6 +5,7 @@ namespace RoverHaven
     /// <summary>
     /// 玩家状态控制：开车 / 下车步行切换（F键或HUD按钮），
     /// 负责相机跟随目标切换、安全下车位置、上车距离限制、玩家死亡处理与基地部署快捷键（B）。
+    /// 参数见 Resources/Configs/SurvivalConfig（GameConfig.Survival 下车步行部分）。
     /// </summary>
     [DefaultExecutionOrder(-15)]
     public class PlayerModeController : MonoBehaviour
@@ -79,15 +80,17 @@ namespace RoverHaven
 
             if (AvatarObject == null) BuildAvatar();
 
+            var cfg = GameConfig.Survival;
+
             // 选择安全下车点（车侧/车后优先，避开深水）
             Vector3 basePos = veh.transform.position;
             Vector3 right = veh.transform.right;
             Vector3[] candidates =
             {
-                basePos + right * 3.6f,
-                basePos - right * 3.6f,
-                basePos - veh.transform.forward * 4.5f,
-                basePos + veh.transform.forward * 4.5f,
+                basePos + right * cfg.exitSideOffset,
+                basePos - right * cfg.exitSideOffset,
+                basePos - veh.transform.forward * cfg.exitFrontBackOffset,
+                basePos + veh.transform.forward * cfg.exitFrontBackOffset,
             };
             Vector3 spawn = basePos;
             for (int i = 0; i < candidates.Length; i++)
@@ -104,8 +107,8 @@ namespace RoverHaven
             AvatarObject.SetActive(true);
             OnFoot = true;
 
-            if (cachedRig != null) cachedRig.SetTarget(AvatarObject.transform, 15f);
-            switchCooldown = 0.25f;
+            if (cachedRig != null) cachedRig.SetTarget(AvatarObject.transform, cfg.footCameraDistance);
+            switchCooldown = cfg.modeSwitchCooldown;
         }
 
         public void EnterVehicle()
@@ -117,13 +120,15 @@ namespace RoverHaven
                 return;
             }
 
+            var cfg = GameConfig.Survival;
+
             // 距离太远不能上车
-            if (Vector3.Distance(AvatarObject.transform.position, veh.transform.position) > 9f) return;
+            if (Vector3.Distance(AvatarObject.transform.position, veh.transform.position) > cfg.enterVehicleRange) return;
 
             AvatarObject.SetActive(false);
             OnFoot = false;
-            if (cachedRig != null) cachedRig.SetTarget(veh.transform, 26f);
-            switchCooldown = 0.25f;
+            if (cachedRig != null) cachedRig.SetTarget(veh.transform, cfg.vehicleCameraDistance);
+            switchCooldown = cfg.modeSwitchCooldown;
         }
 
         /// <summary>玩家生命归零：退回基地车，恢复少量生命。</summary>
@@ -138,10 +143,10 @@ namespace RoverHaven
                 AvatarObject.SetActive(false);
             }
             OnFoot = false;
-            if (player != null) player.hp = Mathf.Max(player.hp, 50f);
-            if (cachedRig != null && veh != null) cachedRig.SetTarget(veh.transform, 26f);
+            if (player != null) player.hp = Mathf.Max(player.hp, GameConfig.Survival.deathRestoreHp);
+            if (cachedRig != null && veh != null) cachedRig.SetTarget(veh.transform, GameConfig.Survival.vehicleCameraDistance);
             switchCooldown = 0.6f;
-            Debug.Log("玩家被击倒，已退回基地车（生命恢复至50）");
+            Debug.Log("玩家被击倒，已退回基地车");
         }
 
         void BuildAvatar()

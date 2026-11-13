@@ -8,14 +8,13 @@ namespace RoverHaven
 {
     /// <summary>
     /// 存档系统：JSON文件保存玩家/生存/车辆/位置状态；
-    /// 30秒自动保存 + 退出/暂停保存；配合标题界面提供 继续游戏 / 重新开始。
+    /// 自动存档间隔见 Resources/Configs/SystemConfig；配合标题界面提供 继续游戏 / 重新开始。
     /// </summary>
     public class SaveSystem : MonoBehaviour
     {
         public static SaveSystem Instance { get; private set; }
 
         public const int SaveVersion = 1;
-        public const float AutoSaveInterval = 30f;
 
         public static bool HasSave => File.Exists(SavePath);
 
@@ -72,7 +71,7 @@ namespace RoverHaven
             if (!gameStarted) return;
 
             autoSaveTimer += Time.unscaledDeltaTime;
-            if (autoSaveTimer >= AutoSaveInterval)
+            if (autoSaveTimer >= GameConfig.Settings.autoSaveIntervalSeconds)
             {
                 autoSaveTimer = 0f;
                 Save();

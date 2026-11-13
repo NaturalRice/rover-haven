@@ -3,39 +3,16 @@ using UnityEngine;
 namespace RoverHaven
 {
     /// <summary>
-    /// 基地车部件升级：消耗背包资源强化五个部件（最高 Lv5），
+    /// 基地车部件升级：消耗背包资源强化五个部件，
     /// 效果累积到 VehicleStats 的加成字段，由驾驶/炮台/生存系统实时读取。
+    /// 成本/效果/满级见 Resources/Configs/ProgressionConfig（GameConfig.Progression）。
+    /// 部件索引与 VehicleConfig.parts 顺序一一对应（0外壳/1发动机/2悬挂/3武器/4生活舱）。
     /// </summary>
     public class VehicleUpgradeSystem : MonoBehaviour
     {
         public static VehicleUpgradeSystem Instance { get; private set; }
-        public const int MaxLevel = 5;
 
-        // 与 VehicleStats.parts 顺序对应：车体外壳/发动机/悬挂与轮胎/武器挂点/生活舱
-        static readonly string[][] CostKeys =
-        {
-            new[] { "stone", "steel" },
-            new[] { "steel", "fuel" },
-            new[] { "wood", "steel" },
-            new[] { "steel", "stone" },
-            new[] { "wood", "medicine" },
-        };
-        static readonly int[][] CostBase =
-        {
-            new[] { 8, 3 },
-            new[] { 4, 2 },
-            new[] { 6, 3 },
-            new[] { 5, 4 },
-            new[] { 8, 1 },
-        };
-        static readonly string[] EffectDesc =
-        {
-            "车体血量上限+40",
-            "最高速度+1.2",
-            "转向速度+6°/s",
-            "炮台伤害+2 射程+1.5",
-            "饥渴消耗-8%",
-        };
+        public int MaxLevel => GameConfig.Progression.maxLevel;
 
         VehicleStats stats;
         PlayerStats player;
@@ -62,29 +39,41 @@ namespace RoverHaven
         {
             if (stats == null) Resolve();
             if (stats == null || partIndex < 0 || partIndex >= stats.parts.Count) return true;
-            return stats.parts[partIndex].level >= MaxLevel;
+            return stats.parts[partIndex].level >= GameConfig.Progression.maxLevel;
         }
 
-        /// <summary>当前等级下的升级成本（随等级递增）。</summary>
+        /// <summary>当前等级下的升级成本（随等级递增：基础×当前等级）。costIndex 0/1 对应成本A/B。</summary>
         public int GetCost(int partIndex, int costIndex)
         {
             if (stats == null) Resolve();
-            if (stats == null || partIndex < 0 || partIndex >= CostBase.Length) return 0;
+            var cfg = GameConfig.Progression;
+            if (stats == null || partIndex < 0 || partIndex >= cfg.parts.Count) return 0;
+            var def = cfg.parts[partIndex];
+            int baseAmount = costIndex == 0 ? def.costA.amount : def.costB.amount;
             int level = stats.parts[partIndex].level;
-            return CostBase[partIndex][costIndex] * Mathf.Max(1, level);
+            return baseAmount * Mathf.Max(1, level);
+        }
+
+        ResourceCost GetCostDef(int partIndex, int costIndex)
+        {
+            var cfg = GameConfig.Progression;
+            if (partIndex < 0 || partIndex >= cfg.parts.Count) return null;
+            return costIndex == 0 ? cfg.parts[partIndex].costA : cfg.parts[partIndex].costB;
         }
 
         public bool CanUpgrade(int partIndex)
         {
             if (stats == null) Resolve();
             if (stats == null || player == null) return false;
-            if (partIndex < 0 || partIndex >= CostKeys.Length) return false;
+            var cfg = GameConfig.Progression;
+            if (partIndex < 0 || partIndex >= cfg.parts.Count) return false;
             if (IsMaxLevel(partIndex)) return false;
 
-            var keys = CostKeys[partIndex];
-            for (int i = 0; i < keys.Length; i++)
+            for (int i = 0; i < 2; i++)
             {
-                var item = player.FindBackpackItem(keys[i]);
+                var cost = GetCostDef(partIndex, i);
+                if (cost == null || cost.amount <= 0) continue;
+                var item = player.FindBackpackItem(EconomyConfig.Key(cost.type));
                 if (item == null || item.amount < GetCost(partIndex, i)) return false;
             }
             return true;
@@ -94,32 +83,37 @@ namespace RoverHaven
         {
             if (!CanUpgrade(partIndex)) return false;
 
-            var part = stats.parts[partIndex];
-            var keys = CostKeys[partIndex];
-            for (int i = 0; i < keys.Length; i++)
-                player.ConsumeResource(keys[i], GetCost(partIndex, i));
+            var stats2 = stats;
+            var part = stats2.parts[partIndex];
+            for (int i = 0; i < 2; i++)
+            {
+                var cost = GetCostDef(partIndex, i);
+                if (cost == null || cost.amount <= 0) continue;
+                player.ConsumeResource(EconomyConfig.Key(cost.type), GetCost(partIndex, i));
+            }
 
             part.level++;
             part.upgradeProgress = 0f;
 
+            var cfg = GameConfig.Progression;
             switch (partIndex)
             {
                 case 0:   // 车体外壳：血量上限
-                    stats.hpMax += 40f;
-                    stats.hp = Mathf.Min(stats.hpMax, stats.hp + 40f);
+                    stats2.hpMax += cfg.hullHpPerLevel;
+                    stats2.hp = Mathf.Min(stats2.hpMax, stats2.hp + cfg.hullHpPerLevel);
                     break;
                 case 1:   // 发动机：最高速度
-                    stats.bonusSpeed += 1.2f;
+                    stats2.bonusSpeed += cfg.engineSpeedPerLevel;
                     break;
                 case 2:   // 悬挂与轮胎：转向速度
-                    stats.bonusTurn += 6f;
+                    stats2.bonusTurn += cfg.suspensionTurnPerLevel;
                     break;
                 case 3:   // 武器挂点：炮台伤害/射程
-                    stats.bonusTurretDamage += 2f;
-                    stats.bonusTurretRange += 1.5f;
+                    stats2.bonusTurretDamage += cfg.weaponDamagePerLevel;
+                    stats2.bonusTurretRange += cfg.weaponRangePerLevel;
                     break;
                 case 4:   // 生活舱：饥渴消耗降低
-                    stats.survivalBonusPct = Mathf.Min(0.4f, stats.survivalBonusPct + 0.08f);
+                    stats2.survivalBonusPct = Mathf.Min(cfg.cabinSurvivalCap, stats2.survivalBonusPct + cfg.cabinSurvivalPerLevel);
                     break;
             }
             return true;
@@ -128,19 +122,23 @@ namespace RoverHaven
         public string GetCostText(int partIndex)
         {
             if (IsMaxLevel(partIndex)) return "已满级";
-            var keys = CostKeys[partIndex];
             string s = "";
-            for (int i = 0; i < keys.Length; i++)
+            bool first = true;
+            for (int i = 0; i < 2; i++)
             {
-                if (i > 0) s += "  ";
-                s += CraftingSystem.ResourceDisplayName(keys[i]) + "×" + GetCost(partIndex, i);
+                var cost = GetCostDef(partIndex, i);
+                if (cost == null || cost.amount <= 0) continue;
+                if (!first) s += "  ";
+                first = false;
+                s += EconomyConfig.DisplayName(cost.type) + "×" + GetCost(partIndex, i);
             }
             return s;
         }
 
         public string GetEffectText(int partIndex)
         {
-            return partIndex >= 0 && partIndex < EffectDesc.Length ? EffectDesc[partIndex] : "";
+            var cfg = GameConfig.Progression;
+            return partIndex >= 0 && partIndex < cfg.parts.Count ? cfg.parts[partIndex].effectDescription : "";
         }
     }
 }

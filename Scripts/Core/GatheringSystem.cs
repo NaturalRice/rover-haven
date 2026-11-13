@@ -5,16 +5,12 @@ namespace RoverHaven
     /// <summary>
     /// 采集系统：检测基地车附近（默认7米）最近的可用资源节点，或邻近的水体；
     /// 按 E / 点击HUD采集按钮进行短通道采集（带进度），产出进入玩家背包。
+    /// 参数见 Resources/Configs/EconomyConfig（GameConfig.Economy）。
     /// </summary>
     [DefaultExecutionOrder(-30)]
     public class GatheringSystem : MonoBehaviour
     {
         public static GatheringSystem Instance { get; private set; }
-
-        [Header("参数")]
-        public float gatherRange = 7f;
-        public float channelSeconds = 1.5f;
-        public int yieldPerGather = 3;
 
         public ResourceNode Target { get; private set; }
         public bool IsWaterTarget { get; private set; }
@@ -45,10 +41,11 @@ namespace RoverHaven
 
             FindTarget();
 
+            var cfg = GameConfig.Economy;
             if (Gathering)
             {
                 bool outOfRange = Target != null
-                    ? Vector3.Distance(GatherOrigin, Target.transform.position) > gatherRange + Target.extraGatherRange + 2f
+                    ? Vector3.Distance(GatherOrigin, Target.transform.position) > cfg.gatherRange + Target.extraGatherRange + 2f
                     : !IsWaterTarget;
                 if (outOfRange)
                 {
@@ -57,8 +54,8 @@ namespace RoverHaven
                 else
                 {
                     channelTimer += Time.deltaTime;
-                    Progress01 = Mathf.Clamp01(channelTimer / channelSeconds);
-                    if (channelTimer >= channelSeconds) CompleteGather();
+                    Progress01 = Mathf.Clamp01(channelTimer / cfg.channelSeconds);
+                    if (channelTimer >= cfg.channelSeconds) CompleteGather();
                 }
             }
 
@@ -80,6 +77,7 @@ namespace RoverHaven
         {
             if (Gathering) return;   // 采集期间锁定目标
 
+            var cfg = GameConfig.Economy;
             Vector3 vp = GatherOrigin;
             ResourceNode best = null;
             float bestD = float.MaxValue;
@@ -91,7 +89,7 @@ namespace RoverHaven
                 if (!n.Available) continue;
                 // 排名按原始距离（近者优先）；大型障碍（如废墟建筑）仅放宽可采范围上限
                 float d = Vector3.Distance(vp, n.transform.position);
-                if (d > gatherRange + n.extraGatherRange) continue;
+                if (d > cfg.gatherRange + n.extraGatherRange) continue;
                 if (d < bestD)
                 {
                     bestD = d;
@@ -105,12 +103,13 @@ namespace RoverHaven
 
         bool NearWater(Vector3 p)
         {
+            var cfg = GameConfig.Economy;
             for (int d = 0; d < 8; d++)
             {
                 float ang = d * 45f * Mathf.Deg2Rad;
-                Vector3 q = p + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * 9f;
+                Vector3 q = p + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * cfg.waterProbeDistance;
                 if (q.x < 0f || q.z < 0f || q.x > terrain.WorldSize || q.z > terrain.WorldSize) continue;
-                if (terrain.SampleHeight(q) < terrain.WaterLevelY - 0.5f) return true;
+                if (terrain.SampleHeight(q) < terrain.WaterLevelY - cfg.waterDepthMargin) return true;
             }
             return false;
         }
@@ -136,9 +135,10 @@ namespace RoverHaven
             channelTimer = 0f;
             Progress01 = 0f;
 
+            int yield = GameConfig.Economy.yieldPerGather;
             if (Target != null)
             {
-                int got = Target.TryGather(yieldPerGather);
+                int got = Target.TryGather(yield);
                 if (got > 0)
                 {
                     player.AddResource(Target.ResourceKey, got);
@@ -147,7 +147,7 @@ namespace RoverHaven
             }
             else if (IsWaterTarget)
             {
-                player.AddResource("water", yieldPerGather);
+                player.AddResource("water", yield);
                 AudioManager.PlayGatherDone();
             }
         }

@@ -5,12 +5,11 @@ namespace RoverHaven
     /// <summary>
     /// 离车步行角色（灰盒）：相机相对8方向移动、贴地、障碍推挤、不涉深水、简单摆动动画。
     /// 仅在下车模式（PlayerModeController.OnFoot）下响应输入。
+    /// 移动速度见 Resources/Configs/SurvivalConfig。
     /// </summary>
     [DefaultExecutionOrder(5)]
     public class PlayerAvatar : MonoBehaviour
     {
-        public float moveSpeed = 5f;
-
         [Header("测试/演示")]
         public Vector2 DebugMoveInput;   // 非零时覆盖玩家输入
 
@@ -53,13 +52,13 @@ namespace RoverHaven
             if (dir.sqrMagnitude > 0.01f) dir.Normalize();
             else dir = Vector3.zero;
 
-            Vector3 candidate = transform.position + dir * (moveSpeed * Time.deltaTime);
+            Vector3 candidate = transform.position + dir * (GameConfig.Survival.avatarMoveSpeed * Time.deltaTime);
             WorldObstacles.PushOut(ref candidate, 0.45f);
             candidate.x = Mathf.Clamp(candidate.x, 5f, terrain.WorldSize - 5f);
             candidate.z = Mathf.Clamp(candidate.z, 5f, terrain.WorldSize - 5f);
 
             // 不涉深水
-            if (terrain.SampleHeight(candidate) >= terrain.WaterLevelY - 0.3f)
+            if (terrain.SampleHeight(candidate) >= terrain.WaterLevelY - GameConfig.Survival.avatarWadeDepth)
                 transform.position = new Vector3(candidate.x, terrain.SampleHeight(candidate), candidate.z);
             else
             {

@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: be9ab9260389127468abe87221b20917, type: 3}
+  m_Name: VehicleConfig
+  m_EditorClassIdentifier: 
+  maxSpeed: 17
+  maxReverseSpeed: 7
+  acceleration: 8
+  braking: 15
+  turnDegreesPerSec: 55
+  lowSpeedSteerFactor: 0.3
+  steerFullSpeedAt: 6
+  fuelPerMeter: 0.01
+  hpMax: 200
+  fuelMax: 100
+  initialFuel: 78
+  vehicleRadius: 2.4
+  deployMaxSpeed: 1.5
+  deepWaterBlockDepth: 0.35
+  obstacleSpeedFactor: 0.6
+  parts:
+  - displayName: "\u8F66\u4F53\u5916\u58F3"
+    durabilityMax: 100
+  - displayName: "\u53D1\u52A8\u673A"
+    durabilityMax: 100
+  - displayName: "\u60AC\u6302\u4E0E\u8F6E\u80CE"
+    durabilityMax: 100
+  - displayName: "\u6B66\u5668\u6302\u70B9"
+    durabilityMax: 100
+  - displayName: "\u751F\u6D3B\u8231"
+    durabilityMax: 100

@@ -8,23 +8,18 @@ namespace RoverHaven
     /// 灰盒怪物：丧尸（城市废墟）、变异野兽（草原）、巨型昆虫（沙漠/水岸）。
     /// 行为：游荡 → 发现基地车追击 → 近身攻击（伤害车辆血量与随机部件耐久）；
     /// 被炮台/撞击伤害会立刻仇恨；死亡掉落钱币与食物。车辆高速碾压造成撞击伤害。
+    /// 属性见 Resources/Configs/MonsterConfig 与 CombatConfig。
     /// </summary>
     public class Monster : MonoBehaviour
     {
         public MonsterType type;
-        public float hp = 30f;
-        public float moveSpeed = 3.6f;
-        public float damage = 4f;
-        public float partDamage = 2f;
-        public float attackRange = 3.2f;
-        public float detectRange = 30f;
-        public float attackInterval = 1.5f;
-        public int coinMin = 8, coinMax = 14;
-        public float foodLootChance = 0f;
-        public int foodLootMin = 1, foodLootMax = 2;
-
+        public float Hp { get; private set; }
         public bool IsDead { get; private set; }
-        public const float BodyRadius = 0.85f;
+
+        float moveSpeed, damage, partDamage, attackRange, detectRange, attackInterval;
+        int coinMin, coinMax;
+        float foodLootChance;
+        int foodLootMin, foodLootMax;
 
         Vector3 home;
         Vector3 wanderTarget;
@@ -53,31 +48,23 @@ namespace RoverHaven
             wanderTarget = home;
         }
 
-        /// <summary>由管理器生成时调用：按类型配置属性（hpScale/damageScale 用于难度与演示）。</summary>
+        /// <summary>由管理器生成时调用：按类型从配置读取属性（hpScale/damageScale 用于难度与演示）。</summary>
         public void Init(MonsterType t, Vector3 spawnPos, float hpScale, float damageScale)
         {
             type = t;
-            switch (t)
-            {
-                case MonsterType.Zombie:
-                    hp = 30f; moveSpeed = 3.6f; damage = 4f; partDamage = 2f;
-                    attackInterval = 1.5f; detectRange = 30f;
-                    coinMin = 8; coinMax = 14; foodLootChance = 0f;
-                    break;
-                case MonsterType.Beast:
-                    hp = 55f; moveSpeed = 7.5f; damage = 8f; partDamage = 4f;
-                    attackInterval = 1.6f; detectRange = 34f;
-                    coinMin = 18; coinMax = 30; foodLootChance = 0.5f;
-                    foodLootMin = 1; foodLootMax = 2;
-                    break;
-                case MonsterType.Insect:
-                    hp = 40f; moveSpeed = 5f; damage = 6f; partDamage = 3f;
-                    attackInterval = 1.3f; detectRange = 28f;
-                    coinMin = 12; coinMax = 22; foodLootChance = 0f;
-                    break;
-            }
-            hp *= hpScale;
-            damage *= damageScale;
+            var def = GameConfig.Monsters.GetDef(t);
+            Hp = def.hp * hpScale;
+            moveSpeed = def.moveSpeed;
+            damage = def.damage * damageScale;
+            partDamage = def.partDamage;
+            attackRange = def.attackRange;
+            detectRange = def.detectRange;
+            attackInterval = def.attackInterval;
+            coinMin = def.coinMin;
+            coinMax = def.coinMax;
+            foodLootChance = def.foodLootChance;
+            foodLootMin = def.foodLootMin;
+            foodLootMax = def.foodLootMax;
             home = spawnPos;
         }
 
@@ -109,11 +96,13 @@ namespace RoverHaven
                 new Vector2(targetPos.x, targetPos.z));
 
             // 车辆高速碾压：撞击伤害（对基地车判定）
+            var combat = GameConfig.Combat;
+            var monsters = GameConfig.Monsters;
             float vehDist = Vector2.Distance(
                 new Vector2(transform.position.x, transform.position.z),
                 new Vector2(vehicle.transform.position.x, vehicle.transform.position.z));
-            if (vehDist < BodyRadius + 2.6f && Mathf.Abs(vehicle.Speed) > 6f)
-                TakeDamage(Mathf.Abs(vehicle.Speed) * 1.6f);
+            if (vehDist < monsters.monsterRadius + combat.crushRadius && Mathf.Abs(vehicle.Speed) > combat.crushSpeedThreshold)
+                TakeDamage(Mathf.Abs(vehicle.Speed) * combat.crushDamageFactor);
 
             bool canDetect = dist < detectRange || aggro;
 
@@ -128,13 +117,15 @@ namespace RoverHaven
                     wanderTimer -= Time.deltaTime;
                     if (wanderTimer <= 0f)
                     {
-                        wanderTimer = Random.Range(3f, 7f);
-                        wanderTarget = home + new Vector3(Random.Range(-16f, 16f), 0f, Random.Range(-16f, 16f));
+                        wanderTimer = Random.Range(monsters.wanderIntervalMin, monsters.wanderIntervalMax);
+                        wanderTarget = home + new Vector3(
+                            Random.Range(-monsters.wanderRadius, monsters.wanderRadius), 0f,
+                            Random.Range(-monsters.wanderRadius, monsters.wanderRadius));
                     }
                     bool arrived = Vector2.Distance(
                         new Vector2(transform.position.x, transform.position.z),
                         new Vector2(wanderTarget.x, wanderTarget.z)) < 1.2f;
-                    if (!arrived) MoveToward(wanderTarget, 0.45f);
+                    if (!arrived) MoveToward(wanderTarget, monsters.wanderSpeedFraction);
                     else ApplyGround();
                 }
             }
@@ -171,6 +162,7 @@ namespace RoverHaven
             dir.Normalize();
 
             // 群体分离，避免堆叠
+            var monsters = GameConfig.Monsters;
             var others = MonsterManager.Alive;
             for (int i = 0; i < others.Count; i++)
             {
@@ -178,17 +170,17 @@ namespace RoverHaven
                 if (other == null || other == this || other.IsDead) continue;
                 Vector2 d = new Vector2(transform.position.x - other.transform.position.x, transform.position.z - other.transform.position.z);
                 float dd = d.magnitude;
-                if (dd > 0.01f && dd < 1.4f)
-                    dir += new Vector3(d.x / dd, 0f, d.y / dd) * ((1f - dd / 1.4f) * 0.8f);
+                if (dd > 0.01f && dd < monsters.separationRadius)
+                    dir += new Vector3(d.x / dd, 0f, d.y / dd) * ((1f - dd / monsters.separationRadius) * monsters.separationStrength);
             }
 
             Vector3 candidate = transform.position + dir.normalized * (moveSpeed * speedFrac * Time.deltaTime);
-            WorldObstacles.PushOut(ref candidate, BodyRadius);
+            WorldObstacles.PushOut(ref candidate, monsters.monsterRadius);
             candidate.x = Mathf.Clamp(candidate.x, 5f, terrain.WorldSize - 5f);
             candidate.z = Mathf.Clamp(candidate.z, 5f, terrain.WorldSize - 5f);
 
             // 不走入深水
-            if (terrain.SampleHeight(candidate) < terrain.WaterLevelY - 0.4f)
+            if (terrain.SampleHeight(candidate) < terrain.WaterLevelY - monsters.deepWaterMargin)
             {
                 ApplyGround();
                 return;
@@ -258,9 +250,9 @@ namespace RoverHaven
         public void TakeDamage(float amount)
         {
             if (IsDead) return;
-            hp -= amount;
+            Hp -= amount;
             aggro = true;
-            if (hp <= 0f) Die();
+            if (Hp <= 0f) Die();
         }
 
         void Die()

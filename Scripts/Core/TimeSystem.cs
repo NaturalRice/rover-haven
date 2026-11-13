@@ -4,14 +4,14 @@ using UnityEngine.Rendering;
 namespace RoverHaven
 {
     /// <summary>
-    /// 游戏时间系统：现实1秒 = 游戏1分钟（即现实1分钟 = 游戏1小时），游戏一天 = 现实24分钟。
-    /// 累计游戏小时跨会话持久化；生存天数 = 累计游戏小时 / 24（从玩家首次打开游戏开始算）。
-    /// 同时驱动昼夜光照（太阳角度、强度、环境光、雾色）。
+    /// 游戏时间系统：时间流速/夜晚边界/新游戏开始时刻见 Resources/Configs/SystemConfig（GameConfig.Settings）。
+    /// 累计游戏小时跨会话持久化；生存天数 = 累计游戏小时 / 24。同时驱动昼夜光照。
     /// </summary>
     [DefaultExecutionOrder(-50)]
     public class TimeSystem : MonoBehaviour
     {
-        public const float GameMinutesPerRealSecond = 1f;
+        /// <summary>现实1秒 = 游戏X分钟（默认1=现实1分钟游戏1小时），由系统配置提供。</summary>
+        public static float GameMinutesPerRealSecond => GameConfig.Settings.gameMinutesPerRealSecond;
 
         const string KeyFirstLaunch = "RoverHaven.FirstLaunchUnix";
         const string KeyTotalHours = "RoverHaven.TotalGameHours";
@@ -24,7 +24,14 @@ namespace RoverHaven
         public int SurvivalDay => Mathf.FloorToInt(TotalGameHours / 24f) + 1;
         public int CurrentDay => Mathf.FloorToInt(TotalGameHours / 24f) + 1;
         public float HourOfDay => Mathf.Repeat(TotalGameHours, 24f);
-        public bool IsNight => HourOfDay < 5.5f || HourOfDay > 19.5f;
+        public bool IsNight
+        {
+            get
+            {
+                var cfg = GameConfig.Settings;
+                return HourOfDay < cfg.nightEndHour || HourOfDay > cfg.nightStartHour;
+            }
+        }
 
         Light sun;
         float saveTimer;
@@ -43,7 +50,7 @@ namespace RoverHaven
             if (!PlayerPrefs.HasKey(KeyFirstLaunch))
                 PlayerPrefs.SetString(KeyFirstLaunch, System.DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
 
-            TotalGameHours = PlayerPrefs.GetFloat(KeyTotalHours, 8f);   // 新档从第1天早8点开始
+            TotalGameHours = PlayerPrefs.GetFloat(KeyTotalHours, GameConfig.Settings.newGameStartHour);
 
             var sunGo = GameObject.Find("Directional Light");
             if (sunGo != null) sun = sunGo.GetComponent<Light>();
@@ -64,7 +71,7 @@ namespace RoverHaven
             TotalGameHours += Time.deltaTime * (GameMinutesPerRealSecond / 60f) * DebugTimeScale;
 
             saveTimer += Time.unscaledDeltaTime;
-            if (saveTimer >= 30f)
+            if (saveTimer >= GameConfig.Settings.autoSaveIntervalSeconds)
             {
                 saveTimer = 0f;
                 Save();
@@ -116,7 +123,7 @@ namespace RoverHaven
         public void ResetSave()
         {
             PlayerPrefs.DeleteKey(KeyTotalHours);
-            TotalGameHours = 8f;
+            TotalGameHours = GameConfig.Settings.newGameStartHour;
         }
     }
 }

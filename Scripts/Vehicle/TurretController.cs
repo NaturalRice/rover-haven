@@ -4,16 +4,11 @@ namespace RoverHaven
 {
     /// <summary>
     /// 基地车自动炮台：索敌最近怪物，炮塔旋转跟随，瞄准后发射投射物；车辆损毁时离线。
+    /// 参数见 Resources/Configs/CombatConfig（GameConfig.Combat）。
     /// </summary>
     [DefaultExecutionOrder(15)]
     public class TurretController : MonoBehaviour
     {
-        public float range = 20f;
-        public float fireInterval = 0.6f;
-        public float damage = 10f;
-        public float projectileSpeed = 90f;
-        public float aimToleranceDeg = 14f;
-
         Transform turretBase;
         Transform turretBarrel;
         VehicleStats stats;
@@ -82,11 +77,13 @@ namespace RoverHaven
 
             if (stats != null && stats.hp <= 0f) return;   // 车辆损毁，炮台离线
 
+            var cfg = GameConfig.Combat;
+
             // 升级加成 + 部署基地时炮台功率提升
             bool deployed = vehicleCtrl != null && vehicleCtrl.IsDeployed;
-            float effRange = range + (stats != null ? stats.bonusTurretRange : 0f) + (deployed ? 8f : 0f);
-            float effDamage = (damage + (stats != null ? stats.bonusTurretDamage : 0f)) * (deployed ? 1.25f : 1f);
-            float effInterval = deployed ? fireInterval * 0.8f : fireInterval;
+            float effRange = cfg.turretRange + (stats != null ? stats.bonusTurretRange : 0f) + (deployed ? cfg.deployedRangeBonus : 0f);
+            float effDamage = (cfg.turretDamage + (stats != null ? stats.bonusTurretDamage : 0f)) * (deployed ? cfg.deployedDamageMul : 1f);
+            float effInterval = deployed ? cfg.turretFireInterval * cfg.deployedFireIntervalMul : cfg.turretFireInterval;
 
             Monster target = null;
             float bestD = effRange;
@@ -109,15 +106,15 @@ namespace RoverHaven
             Vector3 local = transform.InverseTransformPoint(target.transform.position + Vector3.up * 0.8f);
             float targetYaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
             float horiz = new Vector2(local.x, local.z).magnitude;
-            float targetPitch = Mathf.Clamp(Mathf.Atan2(local.y, horiz) * Mathf.Rad2Deg, -12f, 20f);
+            float targetPitch = Mathf.Clamp(Mathf.Atan2(local.y, horiz) * Mathf.Rad2Deg, cfg.turretPitchMin, cfg.turretPitchMax);
 
-            aimYaw = Mathf.MoveTowardsAngle(aimYaw, targetYaw, 320f * Time.deltaTime);
-            aimPitch = Mathf.MoveTowards(aimPitch, targetPitch, 160f * Time.deltaTime);
+            aimYaw = Mathf.MoveTowardsAngle(aimYaw, targetYaw, cfg.turretYawSpeed * Time.deltaTime);
+            aimPitch = Mathf.MoveTowards(aimPitch, targetPitch, cfg.turretPitchSpeed * Time.deltaTime);
             turretBase.localRotation = Quaternion.Euler(0f, aimYaw, 0f);
             turretBarrel.localRotation = Quaternion.Euler(-aimPitch, 0f, 0f);
 
             fireTimer -= Time.deltaTime;
-            bool aimed = Mathf.Abs(Mathf.DeltaAngle(aimYaw, targetYaw)) < aimToleranceDeg;
+            bool aimed = Mathf.Abs(Mathf.DeltaAngle(aimYaw, targetYaw)) < cfg.aimToleranceDeg;
             if (fireTimer <= 0f && aimed)
             {
                 fireTimer = effInterval;
@@ -145,7 +142,7 @@ namespace RoverHaven
             proj.transform.rotation = Quaternion.LookRotation(dir);
             proj.transform.localScale = new Vector3(0.14f, 0.14f, 0.35f);
             proj.GetComponent<MeshRenderer>().sharedMaterial = ProjMat;
-            proj.AddComponent<Projectile>().Launch(dir, projectileSpeed, damageAmount);
+            proj.AddComponent<Projectile>().Launch(dir, GameConfig.Combat.projectileSpeed, damageAmount);
         }
     }
 }

@@ -5,13 +5,14 @@ using UnityEngine.UI;
 namespace RoverHaven
 {
     /// <summary>
-    /// HUD控制器（灰盒阶段）：
+    /// HUD控制器：运行时构建全部UGUI界面。
     /// - 左上：玩家生命 / 钱币 / 基地车血量 / 能量（燃料）/ 饥饿 / 口渴
     /// - 右上：生存天数 + 游戏时间 + 昼夜
     /// - 底部中央：资源采集提示按钮与采集进度
     /// - 左下：基地车小画面（点击打开车辆详情面板）
     /// - 右下：基地库存 / 背包按钮与面板（背包内可使用/加注消耗品）
     /// - 触屏：浮动虚拟摇杆视觉
+    /// 排版/颜色/字号见 Resources/Configs/UIConfig（GameConfig.UI，构建时读取）。
     /// </summary>
     [DefaultExecutionOrder(-10)]
     public class HUDController : MonoBehaviour
@@ -46,6 +47,12 @@ namespace RoverHaven
         Text deployBtnLabel;
         GameObject craftingPanel;
         readonly List<Button> craftBtns = new List<Button>();
+
+        // 滚动列表（背包/基地库存/合成台/车辆详情）
+        UIScrollList backpackList;
+        UIScrollList inventoryList;
+        UIScrollList craftingList;
+        UIScrollList vehicleList;
 
         // 阶段5
         GameObject titleOverlay;
@@ -111,24 +118,47 @@ namespace RoverHaven
             BuildTitleOverlay(canvas.transform);
         }
 
-        /// <summary>为面板套用用户美术Sprite（九宫格拉伸、白底显图）。</summary>
+        /// <summary>为面板套用美术Sprite：统一走 UIBuilder.ApplySliced，圆角半径自动归一化。</summary>
         static void ApplyPanelSprite(RectTransform panel, Sprite sprite)
         {
             if (sprite == null || panel == null) return;
             var img = panel.GetComponent<Image>();
             if (img == null) return;
-            img.sprite = sprite;
-            img.type = Image.Type.Sliced;
-            img.color = Color.white;
+            UIBuilder.ApplySliced(img, sprite, GameConfig.UI.panelCornerRadius);
+        }
+
+        /// <summary>右上角关闭按钮（位置=面板宽度-按钮尺寸-右边距-右侧预留区）。</summary>
+        static Button BuildCloseButton(Transform panel, string name, float panelWidth, float rightReserve = 0f)
+        {
+            var ui = GameConfig.UI;
+            return UIBuilder.ButtonRect(panel, name, "×", ui.fontSizeClose, ui.btnCloseColor, UIBuilder.TextColor,
+                UIBuilder.FromTop(panelWidth - ui.closeButtonSize - ui.closeButtonRightMargin - rightReserve, ui.panelPadding, ui.closeButtonSize, ui.closeButtonSize));
+        }
+
+        /// <summary>滚动区可视范围与右侧竖版滑轨区域（面板内坐标）。</summary>
+        static (UIRectDef viewport, UIRectDef bar, float slotWidth) BuildScrollAreas(float panelWidth, float panelHeight, float viewTop, float viewBottom)
+        {
+            var ui = GameConfig.UI;
+            float viewW = panelWidth - ui.scrollLeftPad - (ui.scrollBarWidth + ui.scrollBarGap + ui.scrollLeftPad);
+            var viewport = new UIRectDef { x = ui.scrollLeftPad, y = viewTop, width = viewW, height = viewBottom - viewTop };
+            var bar = new UIRectDef
+            {
+                x = panelWidth - ui.scrollBarInset - ui.scrollBarWidth,
+                y = ui.scrollBarInset,
+                width = ui.scrollBarWidth,
+                height = panelHeight - ui.scrollBarInset * 2f,
+            };
+            return (viewport, bar, viewW);
         }
 
         // ---- 标题界面 ----
 
         void BuildTitleOverlay(Transform root)
         {
+            var ui = GameConfig.UI;
             var overlay = UIBuilder.PanelRect(root, "TitleOverlay",
                 new UIBuilder.UIRect { AnchorMin = Vector2.zero, AnchorMax = Vector2.one, OffsetMin = Vector2.zero, OffsetMax = Vector2.zero },
-                new Color(0.02f, 0.02f, 0.03f, 0.97f));
+                ui.titleOverlayColor);
             titleOverlay = overlay.gameObject;
 
             // 标题背景：用户美术全屏拉伸
@@ -142,33 +172,27 @@ namespace RoverHaven
                 bg.preserveAspect = true;
             }
 
-            UIBuilder.Label(overlay, "GameTitle", "末日基地车", 68, UIBuilder.TextColor, TextAnchor.MiddleCenter,
-                UIBuilder.Anchored(new Vector2(0.5f, 0.5f), -300f, 40f, 600f, 90f));
-            UIBuilder.Label(overlay, "GameSub", "DOOMSDAY BASE VEHICLE  ·  灰盒原型", 20, UIBuilder.TextDimColor, TextAnchor.MiddleCenter,
-                UIBuilder.Anchored(new Vector2(0.5f, 0.5f), -300f, 10f, 600f, 30f));
+            UIBuilder.Label(overlay, "GameTitle", "末日基地车", ui.fontSizeTitle, UIBuilder.TextColor, TextAnchor.MiddleCenter, ui.titleText.ToCenter());
+            UIBuilder.Label(overlay, "GameSub", "DOOMSDAY BASE VEHICLE  ·  灰盒原型", ui.fontSizeSmall, UIBuilder.TextDimColor, TextAnchor.MiddleCenter, ui.titleSub.ToCenter());
 
             bool hasSave = SaveSystem.HasSave;
             if (hasSave)
             {
-                var cont = UIBuilder.ButtonRect(overlay, "BtnContinue", "继续游戏", 28, new Color(0.24f, 0.38f, 0.28f, 1f), UIBuilder.TextColor,
-                    UIBuilder.Anchored(new Vector2(0.5f, 0.5f), -170f, -90f, 340f, 66f));
+                var cont = UIBuilder.ButtonRect(overlay, "BtnContinue", "继续游戏", ui.fontSizeTitleButton, ui.btnContinueColor, UIBuilder.TextColor, ui.titleContinue.ToCenter());
                 cont.onClick.AddListener(ContinueGame);
 
-                var restart = UIBuilder.ButtonRect(overlay, "BtnRestart", "重新开始", 24, new Color(0.42f, 0.24f, 0.22f, 1f), UIBuilder.TextColor,
-                    UIBuilder.Anchored(new Vector2(0.5f, 0.5f), -170f, -170f, 340f, 66f));
+                var restart = UIBuilder.ButtonRect(overlay, "BtnRestart", "重新开始", ui.fontSizeNormal, ui.btnRestartColor, UIBuilder.TextColor, ui.titleRestart.ToCenter());
                 restart.onClick.AddListener(RestartGame);
             }
             else
             {
-                var start = UIBuilder.ButtonRect(overlay, "BtnStart", "开始游戏", 28, new Color(0.24f, 0.38f, 0.28f, 1f), UIBuilder.TextColor,
-                    UIBuilder.Anchored(new Vector2(0.5f, 0.5f), -170f, -110f, 340f, 66f));
+                var start = UIBuilder.ButtonRect(overlay, "BtnStart", "开始游戏", ui.fontSizeTitleButton, ui.btnContinueColor, UIBuilder.TextColor, ui.titleStart.ToCenter());
                 start.onClick.AddListener(StartFreshGame);
             }
 
             UIBuilder.Label(overlay, "ControlHint",
                 "W/S 前进倒车 · A/D 转向 · E 采集 · B 部署基地 · F 下车/上车 · Q/E 环绕视角 · 滚轮缩放",
-                18, UIBuilder.TextDimColor, TextAnchor.MiddleCenter,
-                UIBuilder.Anchored(new Vector2(0.5f, 0.5f), -400f, -300f, 800f, 60f));
+                ui.fontSizeTiny, UIBuilder.TextDimColor, TextAnchor.MiddleCenter, ui.titleHint.ToCenter());
 
             Time.timeScale = 0f;   // 标题期间暂停游戏
         }
@@ -210,28 +234,36 @@ namespace RoverHaven
 
         void BuildTopLeft(Transform root)
         {
-            var panel = UIBuilder.PanelRect(root, "TopLeftPanel", UIBuilder.Anchored(new Vector2(0f, 1f), 16f, -410f, 388f, 394f));
+            var ui = GameConfig.UI;
+            var panel = UIBuilder.PanelRect(root, "TopLeftPanel", ui.topLeftPanel.ToTopLeft());
             ApplyPanelSprite(panel, UISkin.Instance != null ? UISkin.Instance.topLeftPanelSprite : null);
 
-            float y = 14f;
-            hpFill = StatRow(panel, "玩家生命", new Color(0.93f, 0.30f, 0.32f), ref y, out hpValue);
+            float y = ui.statFirstY;
+            hpFill = StatRow(panel, "玩家生命", ui.hpBarColor, ref y, out hpValue);
 
-            UIBuilder.ImageRect(panel, "CoinsIcon", new Color(0.95f, 0.78f, 0.25f), UIBuilder.FromTop(16f, y + 4f, 30f, 30f));
-            coinsValue = UIBuilder.Label(panel, "CoinsValue", "0", 26, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(58f, y + 2f, 200f, 34f));
-            y += 46f;
+            // 货币图标与数字使用独立坐标（coinsIconX/coinsIconY、coinsValueX/coinsValueY），
+            // 不与其它数值行共用 y 流，调整位置不会影响其他数值行
+            var coinsIconImg = UIBuilder.ImageRect(panel, "CoinsIcon", ui.coinsIconColor,
+                UIBuilder.FromTop(ui.coinsIconX, ui.coinsIconY, ui.coinsIconSize, ui.coinsIconSize));
+            var coinSprite = UISkin.Instance != null ? UISkin.Instance.coinSprite : null;
+            if (coinSprite != null) UIBuilder.ApplySimple(coinsIconImg, coinSprite);
+            coinsValue = UIBuilder.Label(panel, "CoinsValue", "0", ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleLeft,
+                UIBuilder.FromTop(ui.coinsValueX, ui.coinsValueY, ui.coinsValueWidth, ui.coinsValueHeight));
+            y += ui.coinsRowHeight;
 
-            vehicleHpFill = StatRow(panel, "基地车血量", new Color(0.30f, 0.62f, 0.95f), ref y, out vehicleHpValue);
-            fuelFill = StatRow(panel, "能量（燃料）", new Color(0.95f, 0.60f, 0.15f), ref y, out fuelValue);
-            hungerFill = StatRow(panel, "饥饿", new Color(0.90f, 0.55f, 0.20f), ref y, out hungerValue);
-            thirstFill = StatRow(panel, "口渴", new Color(0.30f, 0.65f, 0.95f), ref y, out thirstValue);
+            vehicleHpFill = StatRow(panel, "基地车血量", ui.vehicleHpBarColor, ref y, out vehicleHpValue);
+            fuelFill = StatRow(panel, "能量（燃料）", ui.fuelBarColor, ref y, out fuelValue);
+            hungerFill = StatRow(panel, "饥饿", ui.hungerBarColor, ref y, out hungerValue);
+            thirstFill = StatRow(panel, "口渴", ui.thirstBarColor, ref y, out thirstValue);
         }
 
         Image StatRow(Transform parent, string title, Color barColor, ref float y, out Text value)
         {
-            UIBuilder.Label(parent, title + "Label", title, 24, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(16f, y, 150f, 28f));
-            value = UIBuilder.Label(parent, title + "Value", "", 24, UIBuilder.TextColor, TextAnchor.MiddleRight, UIBuilder.FromTop(190f, y, 182f, 28f));
-            Image fill = UIBuilder.Bar(parent, title + "Bar", barColor, UIBuilder.FromTop(16f, y + 32f, 356f, 20f), out _);
-            y += 64f;
+            var ui = GameConfig.UI;
+            UIBuilder.Label(parent, title + "Label", title, ui.fontSizeNormal, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(ui.statLabelX, y, ui.statLabelWidth, ui.statLabelHeight));
+            value = UIBuilder.Label(parent, title + "Value", "", ui.fontSizeNormal, UIBuilder.TextColor, TextAnchor.MiddleRight, UIBuilder.FromTop(ui.statValueX, y, ui.statValueWidth, ui.statValueHeight));
+            Image fill = UIBuilder.Bar(parent, title + "Bar", barColor, UIBuilder.FromTop(ui.statLabelX, y + ui.statBarYOffset, ui.statBarWidth, ui.statBarHeight), out _);
+            y += ui.statRowHeight;
             return fill;
         }
 
@@ -239,53 +271,71 @@ namespace RoverHaven
 
         void BuildTopRight(Transform root)
         {
-            var panel = UIBuilder.PanelRect(root, "TopRightPanel", UIBuilder.Anchored(new Vector2(1f, 1f), -372f, -184f, 356f, 168f));
+            var ui = GameConfig.UI;
+            var panel = UIBuilder.PanelRect(root, "TopRightPanel", ui.topRightPanel.ToTopRight());
             ApplyPanelSprite(panel, UISkin.Instance != null ? UISkin.Instance.topRightPanelSprite : null);
-            dayText = UIBuilder.Label(panel, "DayText", "生存天数  第 1 天", 26, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(16f, 12f, 308f, 34f));
-            clockText = UIBuilder.Label(panel, "ClockText", "游戏时间  第 1 天 08:00", 26, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(16f, 54f, 308f, 34f));
-            phaseText = UIBuilder.Label(panel, "PhaseText", "白天", 22, UIBuilder.TextDimColor, TextAnchor.MiddleRight, UIBuilder.FromTop(248f, 54f, 100f, 30f));
-            statusText = UIBuilder.Label(panel, "StatusText", "状态：行驶中", 24, new Color(0.55f, 0.85f, 0.60f), TextAnchor.MiddleLeft, UIBuilder.FromTop(16f, 96f, 308f, 32f));
+            dayText = UIBuilder.Label(panel, "DayText", "生存天数  第 1 天", ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleLeft, ui.topRightDay.FromTopAt(ui.topRightDay.y));
+            clockText = UIBuilder.Label(panel, "ClockText", "游戏时间  第 1 天 08:00", ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleLeft, ui.topRightClock.FromTopAt(ui.topRightClock.y));
+            phaseText = UIBuilder.Label(panel, "PhaseText", "白天", ui.fontSizeMedium, UIBuilder.TextDimColor, TextAnchor.MiddleRight, ui.topRightPhase.FromTopAt(ui.topRightPhase.y));
+            statusText = UIBuilder.Label(panel, "StatusText", "状态：行驶中", ui.fontSizeNormal, ui.statusTextColor, TextAnchor.MiddleLeft, ui.topRightStatus.FromTopAt(ui.topRightStatus.y));
         }
 
         // ---- 左下：基地车小画面 ----
 
         void BuildBottomLeft(Transform root)
         {
-            var panel = UIBuilder.PanelRect(root, "BottomLeftPanel", UIBuilder.Anchored(new Vector2(0f, 0f), 16f, 16f, 244f, 216f));
+            var ui = GameConfig.UI;
+            var panel = UIBuilder.PanelRect(root, "BottomLeftPanel", ui.bottomLeftPanel.ToBottomLeft());
             ApplyPanelSprite(panel, UISkin.Instance != null ? UISkin.Instance.bottomLeftPanelSprite : null);
 
-            var miniRt = UIBuilder.NewRect(panel, "MiniView", UIBuilder.FromTop(12f, 12f, 160f, 160f));
+            var miniRt = UIBuilder.NewRect(panel, "MiniView", ui.miniView.FromTopAt(ui.miniView.y));
             miniView = miniRt.gameObject.AddComponent<RawImage>();
             miniView.color = Color.white;
             miniView.raycastTarget = false;
 
-            var btnRt = UIBuilder.NewRect(panel, "MiniViewButton", UIBuilder.FromTop(12f, 12f, 160f, 160f));
+            var btnRt = UIBuilder.NewRect(panel, "MiniViewButton", ui.miniView.FromTopAt(ui.miniView.y));
             var btnImg = btnRt.gameObject.AddComponent<Image>();
-            btnImg.color = new Color(1f, 1f, 1f, 0.06f);
+            btnImg.color = ui.miniViewHitColor;
             var btn = btnRt.gameObject.AddComponent<Button>();
             btn.targetGraphic = btnImg;
             btn.onClick.AddListener(() => TogglePanel(vehicleDetailPanel));
 
-            UIBuilder.Label(panel, "MiniLabel", "基地车 · 点击查看", 20, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(14f, 180f, 220f, 26f));
+            UIBuilder.Label(panel, "MiniLabel", "基地车 · 点击查看", ui.fontSizeSmall, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, ui.miniLabel.FromTopAt(ui.miniLabel.y));
         }
 
         // ---- 右下：按钮 ----
 
+        /// <summary>图标按钮的底部文字区（贴图自带图标，文字落在底部预留带内）。</summary>
+        static UIBuilder.UIRect IconButtonLabelArea(UIRectDef def)
+        {
+            var ui = GameConfig.UI;
+            float h = Mathf.Max(0f, ui.btnIconLabelHeight);
+            float top = def.height - ui.btnIconLabelBottomInset - h;
+            return UIBuilder.FromTop(2f, top, def.width - 4f, h);
+        }
+
         void BuildBottomRight(Transform root)
         {
-            var panel = UIBuilder.PanelRect(root, "BottomRightPanel", UIBuilder.Anchored(new Vector2(1f, 0f), -496f, 16f, 480f, 172f));
-            ApplyPanelSprite(panel, UISkin.Instance != null ? UISkin.Instance.bottomRightPanelSprite : null);
+            var ui = GameConfig.UI;
+            var skin = UISkin.Instance;
+            var panel = UIBuilder.PanelRect(root, "BottomRightPanel", ui.bottomRightPanel.ToBottomRight());
+            ApplyPanelSprite(panel, skin != null ? skin.bottomRightPanelSprite : null);
 
-            var btnBackpack = UIBuilder.ButtonRect(panel, "BtnBackpack", "背包", 24, UIBuilder.ButtonColor, UIBuilder.TextColor, UIBuilder.FromTop(12f, 14f, 146f, 56f));
+            // 五个功能按钮：专属贴图（自带图标）+ 底部文字区，与其他按钮共用统一九宫格绘制入口
+            var btnBackpack = UIBuilder.ButtonRect(panel, "BtnBackpack", "背包", ui.fontSizeTiny, UIBuilder.ButtonColor, UIBuilder.TextColor,
+                ui.btnBackpack.FromTopAt(ui.btnBackpack.y), skin != null ? skin.btnBackpackSprite : null, IconButtonLabelArea(ui.btnBackpack));
             btnBackpack.onClick.AddListener(() => TogglePanel(backpackPanel));
 
-            var btnInventory = UIBuilder.ButtonRect(panel, "BtnInventory", "基地库存", 22, UIBuilder.ButtonColor, UIBuilder.TextColor, UIBuilder.FromTop(166f, 14f, 146f, 56f));
+            var btnInventory = UIBuilder.ButtonRect(panel, "BtnInventory", "基地库存", ui.fontSizeTiny, UIBuilder.ButtonColor, UIBuilder.TextColor,
+                ui.btnInventory.FromTopAt(ui.btnInventory.y), skin != null ? skin.btnInventorySprite : null, IconButtonLabelArea(ui.btnInventory));
             btnInventory.onClick.AddListener(() => TogglePanel(inventoryPanel));
 
-            var btnCraft = UIBuilder.ButtonRect(panel, "BtnCraft", "合成台", 24, UIBuilder.ButtonColor, UIBuilder.TextColor, UIBuilder.FromTop(320f, 14f, 148f, 56f));
+            var btnCraft = UIBuilder.ButtonRect(panel, "BtnCraft", "合成台", ui.fontSizeTiny, UIBuilder.ButtonColor, UIBuilder.TextColor,
+                ui.btnCraft.FromTopAt(ui.btnCraft.y), skin != null ? skin.btnCraftSprite : null, IconButtonLabelArea(ui.btnCraft));
             btnCraft.onClick.AddListener(() => TogglePanel(craftingPanel));
 
-            footBtn = UIBuilder.ButtonRect(panel, "BtnFoot", "下车行动", 24, new Color(0.22f, 0.30f, 0.38f, 1f), UIBuilder.TextColor, UIBuilder.FromTop(12f, 84f, 230f, 56f));
+            footBtn = UIBuilder.ButtonRect(panel, "BtnFoot", "下车行动", ui.fontSizeTiny, ui.btnFootColor, UIBuilder.TextColor,
+                ui.btnFoot.FromTopAt(ui.btnFoot.y), skin != null ? skin.btnFootSprite : null, IconButtonLabelArea(ui.btnFoot));
             footBtn.onClick.AddListener(() =>
             {
                 var m = PlayerModeController.Instance;
@@ -293,7 +343,8 @@ namespace RoverHaven
             });
             footBtnLabel = footBtn.GetComponentInChildren<Text>();
 
-            deployBtn = UIBuilder.ButtonRect(panel, "BtnDeploy", "部署基地", 24, new Color(0.28f, 0.34f, 0.24f, 1f), UIBuilder.TextColor, UIBuilder.FromTop(250f, 84f, 218f, 56f));
+            deployBtn = UIBuilder.ButtonRect(panel, "BtnDeploy", "部署基地", ui.fontSizeTiny, ui.btnDeployColor, UIBuilder.TextColor,
+                ui.btnDeploy.FromTopAt(ui.btnDeploy.y), skin != null ? skin.btnDeploySprite : null, IconButtonLabelArea(ui.btnDeploy));
             deployBtn.onClick.AddListener(() =>
             {
                 var v = GameManager.Instance != null ? GameManager.Instance.Vehicle : null;
@@ -302,53 +353,64 @@ namespace RoverHaven
             deployBtnLabel = deployBtn.GetComponentInChildren<Text>();
         }
 
-        // ---- 车辆详情面板 ----
+        // ---- 车辆详情面板（滚动列表：部件行 = 物品框） ----
 
         void BuildVehiclePanel(Transform root)
         {
-            var panel = UIBuilder.PanelRect(root, "VehicleDetailPanel",
-                UIBuilder.Anchored(new Vector2(0.5f, 0.5f), 60f, -350f, 480f, 700f), UIBuilder.PanelLightColor);
+            var ui = GameConfig.UI;
+            var skin = UISkin.Instance;
+            var panel = UIBuilder.PanelRect(root, "VehicleDetailPanel", ui.vehiclePanel.ToCenter(), UIBuilder.PanelLightColor);
+            ApplyPanelSprite(panel, skin != null ? skin.resourcePanelSprite : null);
             vehicleDetailPanel = panel.gameObject;
 
-            UIBuilder.Label(panel, "VDTitle", "基地车详情", 32, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(20f, 16f, 300f, 42f));
-            var close = UIBuilder.ButtonRect(panel, "VDClose", "×", 28, new Color(0.25f, 0.27f, 0.32f, 1f), UIBuilder.TextColor, UIBuilder.FromTop(418f, 16f, 42f, 42f));
+            UIBuilder.Label(panel, "VDTitle", "基地车详情", ui.fontSizePanelTitle, UIBuilder.TextColor, TextAnchor.MiddleLeft, ui.vehicleTitle.FromTopAt(ui.vehicleTitle.y));
+            var close = BuildCloseButton(panel, "VDClose", ui.vehiclePanel.width, ui.scrollBarInset + ui.scrollBarWidth + 6f);
             close.onClick.AddListener(() => vehicleDetailPanel.SetActive(false));
 
-            UIBuilder.Label(panel, "VDHeader", "部件        等级    耐久度            升级", 20, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(20f, 70f, 440f, 26f));
+            UIBuilder.Label(panel, "VDHeader", "部件        等级    耐久度            升级", ui.fontSizeSmall, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, ui.vehicleHeader.FromTopAt(ui.vehicleHeader.y));
 
-            float y = 108f;
+            // 滚动区：表头之下、警告/维修按钮之上；滑轨贴底板右边缘、与底板对齐高度
+            float viewTop = ui.vehicleHeader.y + ui.vehicleHeader.height + 8f;
+            float viewBottom = ui.vehicleWarning.y - 8f;
+            var (viewportArea, barArea, slotW) = BuildScrollAreas(ui.vehiclePanel.width, ui.vehiclePanel.height, viewTop, viewBottom);
+            vehicleList = UIScrollList.Create(panel, viewportArea, barArea);
+
             int partIndex = 0;
             foreach (var part in vehicleStats.parts)
             {
                 var row = new PartRow();
-                row.Name = UIBuilder.Label(panel, part.displayName + "Name", part.displayName, 22, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(20f, y, 120f, 30f));
-                row.Level = UIBuilder.Label(panel, part.displayName + "Level", "Lv." + part.level, 22, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(142f, y, 50f, 30f));
-                row.DurFill = UIBuilder.Bar(panel, part.displayName + "Dur", new Color(0.30f, 0.75f, 0.45f), UIBuilder.FromTop(192f, y + 5f, 96f, 20f), out _);
-                row.DurText = UIBuilder.Label(panel, part.displayName + "DurVal", "", 18, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(292f, y + 3f, 46f, 26f));
+                var slot = UIScrollList.CreateSlot(vehicleList.Content, part.displayName + "Row", ui.partRowHeight);
+
+                row.Name = UIBuilder.Label(slot, part.displayName + "Name", part.displayName, ui.fontSizeMedium, UIBuilder.TextColor, TextAnchor.MiddleLeft, ui.partName.FromTopAt(ui.partName.y));
+                row.Level = UIBuilder.Label(slot, part.displayName + "Level", "Lv." + part.level, ui.fontSizeMedium, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, ui.partLevel.FromTopAt(ui.partLevel.y));
+                row.DurFill = UIBuilder.Bar(slot, part.displayName + "Dur", ui.partDurBarColor, ui.partDurBar.FromTopAt(ui.partDurBar.y), out _);
+                row.DurText = UIBuilder.Label(slot, part.displayName + "DurVal", "", ui.fontSizeTiny, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, ui.partDurVal.FromTopAt(ui.partDurVal.y));
 
                 int idx = partIndex;
-                row.UpgradeBtn = UIBuilder.ButtonRect(panel, part.displayName + "UpgBtn", "升级", 20,
-                    new Color(0.24f, 0.30f, 0.42f, 1f), UIBuilder.TextColor, UIBuilder.FromTop(344f, y, 96f, 38f));
+                float upgX = slotW - ui.partUpgradeBtn.width - 20f;
+                row.UpgradeBtn = UIBuilder.ButtonRect(slot, part.displayName + "UpgBtn", "升级", ui.fontSizeSmall, ui.btnUpgradeColor, UIBuilder.TextColor,
+                    UIBuilder.FromTop(upgX, ui.partUpgradeBtn.y, ui.partUpgradeBtn.width, ui.partUpgradeBtn.height));
                 row.UpgradeBtn.onClick.AddListener(() =>
                 {
                     var up = VehicleUpgradeSystem.Instance;
                     if (up != null) up.TryUpgrade(idx);
                 });
 
-                row.CostText = UIBuilder.Label(panel, part.displayName + "Cost", "", 16, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(20f, y + 46f, 420f, 24f));
+                float costW = slotW - ui.partCost.x - 12f;
+                row.CostText = UIBuilder.Label(slot, part.displayName + "Cost", "", ui.fontSizeMini, UIBuilder.TextDimColor, TextAnchor.MiddleLeft,
+                    UIBuilder.FromTop(ui.partCost.x, ui.partCost.y, costW, ui.partCost.height));
 
                 partRows.Add(row);
-                y += 96f;
                 partIndex++;
             }
 
             // 阶段3：损毁警告与维修按钮
-            destroyedWarning = UIBuilder.Label(panel, "VDWarning", "警告：发动机已损毁，车辆无法行驶！", 24,
-                new Color(1f, 0.35f, 0.3f), TextAnchor.MiddleLeft, UIBuilder.FromTop(20f, 596f, 440f, 32f));
+            destroyedWarning = UIBuilder.Label(panel, "VDWarning", "警告：发动机已损毁，车辆无法行驶！", ui.fontSizeNormal,
+                ui.warningTextColor, TextAnchor.MiddleLeft, ui.vehicleWarning.FromTopAt(ui.vehicleWarning.y));
             destroyedWarning.gameObject.SetActive(false);
 
-            repairBtn = UIBuilder.ButtonRect(panel, "VDRepair", "维修（消耗钢材×2）", 24,
-                new Color(0.22f, 0.36f, 0.24f, 1f), UIBuilder.TextColor, UIBuilder.FromTop(90f, 636f, 300f, 52f));
+            repairBtn = UIBuilder.ButtonRect(panel, "VDRepair", "维修（消耗钢材×" + GameConfig.Survival.repairSteelCost + "）", ui.fontSizeNormal,
+                ui.btnRepairColor, UIBuilder.TextColor, ui.vehicleRepair.FromTopAt(ui.vehicleRepair.y));
             repairBtn.onClick.AddListener(() =>
             {
                 var gm = GameManager.Instance;
@@ -363,10 +425,10 @@ namespace RoverHaven
 
         void BuildGatherPrompt(Transform root)
         {
-            var panel = UIBuilder.PanelRect(root, "GatherPrompt",
-                UIBuilder.Anchored(new Vector2(0.5f, 0f), -120f, 26f, 240f, 100f), UIBuilder.PanelLightColor);
+            var ui = GameConfig.UI;
+            var panel = UIBuilder.PanelRect(root, "GatherPrompt", ui.gatherPanel.ToBottomCenter(), UIBuilder.PanelLightColor);
 
-            gatherBtn = UIBuilder.ButtonRect(panel, "GatherBtn", "采集（E）", 26, UIBuilder.ButtonColor, UIBuilder.TextColor, UIBuilder.FromTop(14f, 12f, 212f, 52f));
+            gatherBtn = UIBuilder.ButtonRect(panel, "GatherBtn", "采集（E）", ui.fontSizeLarge, UIBuilder.ButtonColor, UIBuilder.TextColor, ui.gatherButton.FromTopAt(ui.gatherButton.y));
             gatherBtn.onClick.AddListener(() =>
             {
                 var gm = GameManager.Instance;
@@ -374,50 +436,66 @@ namespace RoverHaven
             });
             gatherLabel = gatherBtn.GetComponentInChildren<Text>();
 
-            gatherProgressFill = UIBuilder.Bar(panel, "GatherProgress", new Color(0.35f, 0.85f, 0.45f), UIBuilder.FromTop(14f, 72f, 212f, 12f), out _);
+            gatherProgressFill = UIBuilder.Bar(panel, "GatherProgress", ui.gatherBarColor, ui.gatherProgressBar.FromTopAt(ui.gatherProgressBar.y), out _);
 
             panel.gameObject.SetActive(false);
             gatherPrompt = panel.gameObject;
         }
 
-        // ---- 资源面板 ----
+        // ---- 资源面板（滚动列表：物品框行） ----
 
         GameObject BuildResourcePanel(Transform root, string objName, string title, List<ResourceItem> items, List<ResourceRow> rows, bool backpackMode)
         {
-            var panel = UIBuilder.PanelRect(root, objName,
-                UIBuilder.Anchored(new Vector2(0.5f, 0.5f), -560f, -330f, 500f, 660f), UIBuilder.PanelLightColor);
-            ApplyPanelSprite(panel, UISkin.Instance != null ? UISkin.Instance.resourcePanelSprite : null);
+            var ui = GameConfig.UI;
+            var skin = UISkin.Instance;
+            var panel = UIBuilder.PanelRect(root, objName, ui.resourcePanel.ToCenter(), UIBuilder.PanelLightColor);
+            ApplyPanelSprite(panel, skin != null ? skin.resourcePanelSprite : null);
 
-            UIBuilder.Label(panel, objName + "Title", title, 32, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(20f, 16f, 320f, 42f));
-            var close = UIBuilder.ButtonRect(panel, objName + "Close", "×", 28, new Color(0.25f, 0.27f, 0.32f, 1f), UIBuilder.TextColor, UIBuilder.FromTop(438f, 16f, 42f, 42f));
+            UIBuilder.Label(panel, objName + "Title", title, ui.fontSizePanelTitle, UIBuilder.TextColor, TextAnchor.MiddleLeft, ui.resourceTitle.FromTopAt(ui.resourceTitle.y));
+            var close = BuildCloseButton(panel, objName + "Close", ui.resourcePanel.width, ui.scrollBarInset + ui.scrollBarWidth + 6f);
             var self = panel.gameObject;
             close.onClick.AddListener(() => self.SetActive(false));
 
-            float y = 84f;
+            // 滚动区：标题之下；滑轨贴底板右边缘、与底板对齐高度
+            float viewTop = ui.resourceTitle.y + ui.resourceTitle.height + 10f;
+            float viewBottom = ui.resourcePanel.height - ui.scrollBottomPad;
+            var (viewportArea, barArea, slotW) = BuildScrollAreas(ui.resourcePanel.width, ui.resourcePanel.height, viewTop, viewBottom);
+            var list = UIScrollList.Create(panel, viewportArea, barArea);
+            if (backpackMode) backpackList = list;
+            else inventoryList = list;
+
             foreach (var item in items)
             {
                 var row = new ResourceRow();
-                var icon = UIBuilder.ImageRect(panel, item.key + "Icon", item.iconColor, UIBuilder.FromTop(22f, y + 2f, 44f, 44f));
+                var slot = UIScrollList.CreateSlot(list.Content, item.key + "Row", ui.resourceRowHeight);
+
+                var icon = UIBuilder.ImageRect(slot, item.key + "Icon", item.iconColor, ui.resIcon.FromTopAt(ui.resIcon.y));
                 var iconSprite = UISkin.GetIcon(item.key);
                 if (iconSprite != null) { icon.sprite = iconSprite; icon.color = Color.white; icon.preserveAspect = true; }
-                row.Name = UIBuilder.Label(panel, item.key + "Name", item.displayName, 26, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(80f, y + 8f, 200f, 34f));
+                row.Name = UIBuilder.Label(slot, item.key + "Name", item.displayName, ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleLeft, ui.resName.FromTopAt(ui.resName.y));
 
                 if (backpackMode && IsConsumable(item.key))
                 {
-                    row.Amount = UIBuilder.Label(panel, item.key + "Amt", item.amount.ToString(), 26, UIBuilder.TextColor, TextAnchor.MiddleRight, UIBuilder.FromTop(270f, y + 8f, 110f, 34f));
+                    // 右侧对齐：使用按钮靠右，数量在其左侧
+                    float useX = slotW - ui.resUseBtn.width - 20f;
+                    float amtX = useX - 16f - ui.resAmountBackpack.width;
+                    row.Amount = UIBuilder.Label(slot, item.key + "Amt", item.amount.ToString(), ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleRight,
+                        UIBuilder.FromTop(amtX, ui.resAmountBackpack.y, ui.resAmountBackpack.width, ui.resAmountBackpack.height));
 
                     string useLabel = item.key == "fuel" ? "加注" : "使用";
-                    var useBtn = UIBuilder.ButtonRect(panel, item.key + "Use", useLabel, 22, new Color(0.26f, 0.36f, 0.26f, 1f), UIBuilder.TextColor, UIBuilder.FromTop(388f, y + 4f, 88f, 42f));
+                    var useBtn = UIBuilder.ButtonRect(slot, item.key + "Use", useLabel, ui.fontSizeMedium, ui.btnUseColor, UIBuilder.TextColor,
+                        UIBuilder.FromTop(useX, ui.resUseBtn.y, ui.resUseBtn.width, ui.resUseBtn.height));
                     string key = item.key;
                     useBtn.onClick.AddListener(() => OnUseResource(key));
                 }
                 else
                 {
-                    row.Amount = UIBuilder.Label(panel, item.key + "Amt", item.amount.ToString(), 26, UIBuilder.TextColor, TextAnchor.MiddleRight, UIBuilder.FromTop(300f, y + 8f, 178f, 34f));
+                    float amtX = slotW - ui.resAmountBase.width - 20f;
+                    row.Amount = UIBuilder.Label(slot, item.key + "Amt", item.amount.ToString(), ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleRight,
+                        UIBuilder.FromTop(amtX, ui.resAmountBase.y, ui.resAmountBase.width, ui.resAmountBase.height));
                 }
 
                 rows.Add(row);
-                y += 80f;
             }
             panel.gameObject.SetActive(false);
             return panel.gameObject;
@@ -443,48 +521,61 @@ namespace RoverHaven
             }
         }
 
-        // ---- 合成台面板 ----
+        // ---- 合成台面板（滚动列表：配方行 = 物品框） ----
 
         void BuildCraftingPanel(Transform root)
         {
-            var panel = UIBuilder.PanelRect(root, "CraftingPanel",
-                UIBuilder.Anchored(new Vector2(0.5f, 0.5f), -560f, -240f, 500f, 480f), UIBuilder.PanelLightColor);
+            var ui = GameConfig.UI;
+            var skin = UISkin.Instance;
+            var panel = UIBuilder.PanelRect(root, "CraftingPanel", ui.craftingPanel.ToCenter(), UIBuilder.PanelLightColor);
+            ApplyPanelSprite(panel, skin != null ? skin.resourcePanelSprite : null);
 
-            UIBuilder.Label(panel, "CraftTitle", "合成台", 32, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(20f, 16f, 300f, 42f));
-            var close = UIBuilder.ButtonRect(panel, "CraftClose", "×", 28, new Color(0.25f, 0.27f, 0.32f, 1f), UIBuilder.TextColor, UIBuilder.FromTop(438f, 16f, 42f, 42f));
+            UIBuilder.Label(panel, "CraftTitle", "合成台", ui.fontSizePanelTitle, UIBuilder.TextColor, TextAnchor.MiddleLeft, ui.craftingTitle.FromTopAt(ui.craftingTitle.y));
+            var close = BuildCloseButton(panel, "CraftClose", ui.craftingPanel.width, ui.scrollBarInset + ui.scrollBarWidth + 6f);
             var self = panel.gameObject;
             close.onClick.AddListener(() => self.SetActive(false));
 
+            // 滚动区：标题之下；滑轨贴底板右边缘、与底板对齐高度
+            float viewTop = ui.craftingTitle.y + ui.craftingTitle.height + 10f;
+            float viewBottom = ui.craftingPanel.height - ui.scrollBottomPad;
+            var (viewportArea, barArea, slotW) = BuildScrollAreas(ui.craftingPanel.width, ui.craftingPanel.height, viewTop, viewBottom);
+            craftingList = UIScrollList.Create(panel, viewportArea, barArea);
+
             var recipes = CraftingSystem.Recipes;
-            float y = 80f;
             for (int i = 0; i < recipes.Count; i++)
             {
                 var r = recipes[i];
+                var slot = UIScrollList.CreateSlot(craftingList.Content, "CraftRow" + i, ui.craftingRowHeight);
 
-                Color iconColor = new Color(0.7f, 0.7f, 0.7f);
+                Color iconColor = ui.craftIconFallbackColor;
                 if (playerStats != null)
                 {
-                    var item = playerStats.FindBackpackItem(r.resultKey);
+                    var item = playerStats.FindBackpackItem(EconomyConfig.Key(r.result));
                     if (item != null) iconColor = item.iconColor;
                 }
-                var craftIcon = UIBuilder.ImageRect(panel, "CraftIcon" + i, iconColor, UIBuilder.FromTop(22f, y + 8f, 44f, 44f));
-                var craftIconSprite = UISkin.GetIcon(r.resultKey);
+                var craftIcon = UIBuilder.ImageRect(slot, "CraftIcon" + i, iconColor, ui.craftIcon.FromTopAt(ui.craftIcon.y));
+                var craftIconSprite = UISkin.GetIcon(EconomyConfig.Key(r.result));
                 if (craftIconSprite != null) { craftIcon.sprite = craftIconSprite; craftIcon.color = Color.white; craftIcon.preserveAspect = true; }
 
-                UIBuilder.Label(panel, "CraftName" + i,
-                    "合成 " + CraftingSystem.ResourceDisplayName(r.resultKey) + " ×" + r.resultAmount,
-                    24, UIBuilder.TextColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(80f, y + 4f, 214f, 32f));
+                UIBuilder.Label(slot, "CraftName" + i,
+                    "合成 " + EconomyConfig.DisplayName(r.result) + " ×" + r.resultAmount,
+                    ui.fontSizeNormal, UIBuilder.TextColor, TextAnchor.MiddleLeft, ui.craftName.FromTopAt(ui.craftName.y));
 
                 string costText = "耗材：";
-                for (int k = 0; k < r.costKeys.Length; k++)
+                for (int k = 0; k < r.costs.Length; k++)
                 {
                     if (k > 0) costText += " + ";
-                    costText += CraftingSystem.ResourceDisplayName(r.costKeys[k]) + "×" + r.costAmounts[k];
+                    costText += EconomyConfig.DisplayName(r.costs[k].type) + "×" + r.costs[k].amount;
                 }
-                UIBuilder.Label(panel, "CraftCost" + i, costText, 18, UIBuilder.TextDimColor, TextAnchor.MiddleLeft, UIBuilder.FromTop(80f, y + 40f, 250f, 28f));
 
-                var craftBtn = UIBuilder.ButtonRect(panel, "CraftBtn" + i, "合成", 22,
-                    new Color(0.26f, 0.36f, 0.26f, 1f), UIBuilder.TextColor, UIBuilder.FromTop(318f, y + 18f, 130f, 50f));
+                // 右侧对齐：合成按钮靠右，耗材文本在其左侧自动收窄
+                float btnX = slotW - ui.craftBtn.width - 20f;
+                float costW = btnX - ui.craftCost.x - 12f;
+                UIBuilder.Label(slot, "CraftCost" + i, costText, ui.fontSizeTiny, UIBuilder.TextDimColor, TextAnchor.MiddleLeft,
+                    UIBuilder.FromTop(ui.craftCost.x, ui.craftCost.y, costW, ui.craftCost.height));
+
+                var craftBtn = UIBuilder.ButtonRect(slot, "CraftBtn" + i, "合成", ui.fontSizeMedium, ui.btnUseColor, UIBuilder.TextColor,
+                    UIBuilder.FromTop(btnX, ui.craftBtn.y, ui.craftBtn.width, ui.craftBtn.height));
                 int idx = i;
                 craftBtn.onClick.AddListener(() =>
                 {
@@ -492,8 +583,6 @@ namespace RoverHaven
                     if (c != null) c.TryCraft(idx);
                 });
                 craftBtns.Add(craftBtn);
-
-                y += 120f;
             }
 
             panel.gameObject.SetActive(false);
@@ -504,28 +593,31 @@ namespace RoverHaven
 
         void BuildJoystick(Transform root)
         {
+            var ui = GameConfig.UI;
+            float half = ui.joystickBaseSize * 0.5f;
             var baseRt = UIBuilder.NewRect(root, "JoystickBase", new UIBuilder.UIRect
             {
                 AnchorMin = new Vector2(0.5f, 0.5f),
                 AnchorMax = new Vector2(0.5f, 0.5f),
-                OffsetMin = new Vector2(-120f, -120f),
-                OffsetMax = new Vector2(120f, 120f),
+                OffsetMin = new Vector2(-half, -half),
+                OffsetMax = new Vector2(half, half),
             });
             var baseImg = baseRt.gameObject.AddComponent<Image>();
             baseImg.sprite = UIBuilder.CircleSprite;
-            baseImg.color = new Color(1f, 1f, 1f, 0.13f);
+            baseImg.color = new Color(1f, 1f, 1f, ui.joystickBaseAlpha);
             baseImg.raycastTarget = false;
 
+            float knobHalf = ui.joystickKnobSize * 0.5f;
             var knobRt = UIBuilder.NewRect(baseRt, "JoystickKnob", new UIBuilder.UIRect
             {
                 AnchorMin = new Vector2(0.5f, 0.5f),
                 AnchorMax = new Vector2(0.5f, 0.5f),
-                OffsetMin = new Vector2(-48f, -48f),
-                OffsetMax = new Vector2(48f, 48f),
+                OffsetMin = new Vector2(-knobHalf, -knobHalf),
+                OffsetMax = new Vector2(knobHalf, knobHalf),
             });
             var knobImg = knobRt.gameObject.AddComponent<Image>();
             knobImg.sprite = UIBuilder.CircleSprite;
-            knobImg.color = new Color(1f, 1f, 1f, 0.30f);
+            knobImg.color = new Color(1f, 1f, 1f, ui.joystickKnobAlpha);
             knobImg.raycastTarget = false;
 
             baseRt.gameObject.SetActive(false);
@@ -541,6 +633,16 @@ namespace RoverHaven
             bool open = !p.activeSelf;
             CloseAllPanels();
             p.SetActive(open);
+            if (open) ListFor(p)?.ResetToTop();   // 每次打开回到列表顶部
+        }
+
+        UIScrollList ListFor(GameObject p)
+        {
+            if (p == backpackPanel) return backpackList;
+            if (p == inventoryPanel) return inventoryList;
+            if (p == craftingPanel) return craftingList;
+            if (p == vehicleDetailPanel) return vehicleList;
+            return null;
         }
 
         void CloseAllPanels()
@@ -558,6 +660,8 @@ namespace RoverHaven
             var gm = GameManager.Instance;
             if (gm == null) return;
 
+            var ui = GameConfig.UI;
+
             if (playerStats != null && hpFill != null)
             {
                 hpFill.fillAmount = Mathf.Clamp01(playerStats.hp / playerStats.hpMax);
@@ -574,9 +678,7 @@ namespace RoverHaven
                 vehicleHpValue.text = Mathf.RoundToInt(vehicleStats.hp) + " / " + Mathf.RoundToInt(vehicleStats.hpMax);
                 fuelFill.fillAmount = Mathf.Clamp01(vehicleStats.fuel / vehicleStats.fuelMax);
                 fuelValue.text = Mathf.RoundToInt(vehicleStats.fuel) + " / " + Mathf.RoundToInt(vehicleStats.fuelMax);
-                fuelFill.color = vehicleStats.fuel < vehicleStats.fuelMax * 0.2f
-                    ? new Color(1f, 0.28f, 0.22f)
-                    : new Color(0.95f, 0.60f, 0.15f);
+                fuelFill.color = vehicleStats.fuel < vehicleStats.fuelMax * 0.2f ? ui.dangerColor : ui.fuelBarColor;
                 UpdatePartRows();
 
                 if (miniView != null && miniView.texture == null && veh != null && veh.MiniViewTexture != null)
@@ -597,8 +699,8 @@ namespace RoverHaven
                 prevVehicleHp = vehicleStats.hp;
                 vehDmgFlashTimer = Mathf.Max(0f, vehDmgFlashTimer - Time.deltaTime);
                 vehicleHpFill.color = destroyed
-                    ? new Color(1f, 0.1f, 0.1f)
-                    : (vehDmgFlashTimer > 0f ? new Color(1f, 0.45f, 0.2f) : new Color(0.30f, 0.62f, 0.95f));
+                    ? ui.vehicleHpDestroyedColor
+                    : (vehDmgFlashTimer > 0f ? ui.vehicleHpFlashColor : ui.vehicleHpBarColor);
             }
 
             var clock = gm.Clock;
@@ -614,12 +716,13 @@ namespace RoverHaven
             var survival = gm.Survival;
             if (survival != null && hungerFill != null)
             {
-                hungerFill.fillAmount = Mathf.Clamp01(survival.Hunger / 100f);
-                hungerValue.text = Mathf.RoundToInt(survival.Hunger) + " / 100";
-                hungerFill.color = survival.Hunger >= 90f ? new Color(1f, 0.28f, 0.22f) : new Color(0.90f, 0.55f, 0.20f);
-                thirstFill.fillAmount = Mathf.Clamp01(survival.Thirst / 100f);
-                thirstValue.text = Mathf.RoundToInt(survival.Thirst) + " / 100";
-                thirstFill.color = survival.Thirst >= 90f ? new Color(1f, 0.28f, 0.22f) : new Color(0.30f, 0.65f, 0.95f);
+                float htMax = GameConfig.Survival.hungerThirstMax;
+                hungerFill.fillAmount = Mathf.Clamp01(survival.Hunger / htMax);
+                hungerValue.text = Mathf.RoundToInt(survival.Hunger) + " / " + Mathf.RoundToInt(htMax);
+                hungerFill.color = survival.Hunger >= 90f ? ui.dangerColor : ui.hungerBarColor;
+                thirstFill.fillAmount = Mathf.Clamp01(survival.Thirst / htMax);
+                thirstValue.text = Mathf.RoundToInt(survival.Thirst) + " / " + Mathf.RoundToInt(htMax);
+                thirstFill.color = survival.Thirst >= 90f ? ui.dangerColor : ui.thirstBarColor;
             }
 
             var gathering = gm.Gathering;
@@ -643,7 +746,7 @@ namespace RoverHaven
                 if (active)
                 {
                     joystickBase.position = input.JoystickOrigin;
-                    Vector2 off = Vector2.ClampMagnitude(input.JoystickPos - input.JoystickOrigin, 110f);
+                    Vector2 off = Vector2.ClampMagnitude(input.JoystickPos - input.JoystickOrigin, GameConfig.Settings.joystickRadius);
                     joystickKnob.position = (Vector2)joystickBase.position + off;
                 }
             }
@@ -665,7 +768,7 @@ namespace RoverHaven
                 deployBtnLabel.text = veh != null && veh.IsDeployed ? "收起基地" : "部署基地";
 
             if (deployBtn != null)
-                deployBtn.interactable = veh != null && Mathf.Abs(veh.Speed) < 1.5f && !(mode != null && mode.OnFoot);
+                deployBtn.interactable = veh != null && Mathf.Abs(veh.Speed) < GameConfig.Vehicle.deployMaxSpeed && !(mode != null && mode.OnFoot);
 
             if (craftBtns.Count > 0)
             {

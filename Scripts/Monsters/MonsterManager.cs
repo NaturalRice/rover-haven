@@ -5,7 +5,8 @@ namespace RoverHaven
 {
     /// <summary>
     /// 怪物管理：按区域规律生成——丧尸出没于废墟城市周边、变异野兽栖于草原、巨型昆虫盘踞沙漠与水岸；
-    /// 夜晚数量提升×1.6，难度随生存天数增长；远离玩家的怪物自动消亡。
+    /// 夜晚数量与刷新提升，难度随生存天数增长；远离玩家的怪物自动消亡。
+    /// 参数见 Resources/Configs/MonsterConfig（GameConfig.Monsters）。
     /// </summary>
     public class MonsterManager : MonoBehaviour
     {
@@ -13,17 +14,6 @@ namespace RoverHaven
 
         static readonly List<Monster> alive = new List<Monster>();
         public static IReadOnlyList<Monster> Alive => alive;
-
-        [Header("生成")]
-        public float spawnInterval = 2.5f;
-        public int capZombie = 10;
-        public int capBeast = 8;
-        public int capInsect = 6;
-        public float minSpawnDist = 32f;
-        public float maxSpawnDist = 75f;
-        public float despawnDist = 170f;
-        public float nightCapMul = 1.6f;
-        public float difficultyPerDay = 0.08f;
 
         float spawnTimer;
         static int zombieCount, beastCount, insectCount;
@@ -70,9 +60,11 @@ namespace RoverHaven
             var gm = GameManager.Instance;
             if (gm == null || gm.Vehicle == null || gm.Terrain == null || !gm.Terrain.IsReady) return;
 
+            var cfg = GameConfig.Monsters;
+
             spawnTimer += Time.deltaTime;
             bool night = gm.Clock != null && gm.Clock.IsNight;
-            float interval = spawnInterval * (night ? 0.5f : 1f);
+            float interval = cfg.spawnInterval * (night ? cfg.nightSpawnIntervalMul : 1f);
             if (spawnTimer >= interval)
             {
                 spawnTimer = 0f;
@@ -85,19 +77,20 @@ namespace RoverHaven
             {
                 Monster m = alive[i];
                 if (m == null) { alive.RemoveAt(i); continue; }
-                if (!m.IsDead && Vector3.Distance(m.transform.position, vp) > despawnDist)
+                if (!m.IsDead && Vector3.Distance(m.transform.position, vp) > cfg.despawnDist)
                     Destroy(m.gameObject);
             }
         }
 
         void TrySpawn(GameManager gm, bool night)
         {
-            float capMul = night ? nightCapMul : 1f;
+            var cfg = GameConfig.Monsters;
+            float capMul = night ? cfg.nightCapMul : 1f;
 
             var candidates = new List<MonsterType>();
-            if (zombieCount < Mathf.RoundToInt(capZombie * capMul)) candidates.Add(MonsterType.Zombie);
-            if (beastCount < Mathf.RoundToInt(capBeast * capMul)) candidates.Add(MonsterType.Beast);
-            if (insectCount < Mathf.RoundToInt(capInsect * capMul)) candidates.Add(MonsterType.Insect);
+            if (zombieCount < Mathf.RoundToInt(cfg.capZombie * capMul)) candidates.Add(MonsterType.Zombie);
+            if (beastCount < Mathf.RoundToInt(cfg.capBeast * capMul)) candidates.Add(MonsterType.Beast);
+            if (insectCount < Mathf.RoundToInt(cfg.capInsect * capMul)) candidates.Add(MonsterType.Insect);
             if (candidates.Count == 0) return;
 
             MonsterType t = candidates[Random.Range(0, candidates.Count)];
@@ -107,12 +100,13 @@ namespace RoverHaven
             {
                 Vector2 ring = Random.insideUnitCircle;
                 if (ring.sqrMagnitude < 0.001f) ring = Vector2.right;
-                ring = ring.normalized * Random.Range(minSpawnDist, maxSpawnDist);
+                ring = ring.normalized * Random.Range(cfg.minSpawnDist, cfg.maxSpawnDist);
                 Vector3 p = vp + new Vector3(ring.x, 0f, ring.y);
-                if (p.x < 8f || p.z < 8f || p.x > gm.Terrain.WorldSize - 8f || p.z > gm.Terrain.WorldSize - 8f) continue;
+                float m = cfg.spawnEdgeMargin;
+                if (p.x < m || p.z < m || p.x > gm.Terrain.WorldSize - m || p.z > gm.Terrain.WorldSize - m) continue;
 
                 float h = gm.Terrain.SampleHeight(p);
-                if (h < gm.Terrain.WaterLevelY + 0.6f) continue;
+                if (h < gm.Terrain.WaterLevelY + cfg.spawnAboveWater) continue;
                 if (!RegionOk(gm.Terrain, t, p, h)) continue;
 
                 SpawnMonster(t, p, DifficultyScale(gm), 1f);
@@ -122,12 +116,13 @@ namespace RoverHaven
 
         bool RegionOk(TerrainGenerator terrain, MonsterType t, Vector3 p, float h)
         {
+            var cfg = GameConfig.Monsters;
             switch (t)
             {
                 case MonsterType.Zombie:
-                    return NearestSteelDist(p) < 60f;   // 城市废墟周边
+                    return NearestSteelDist(p) < cfg.zombieNearSteelRadius;   // 城市废墟周边
                 case MonsterType.Beast:
-                    return !terrain.IsDesertAt(p) && !terrain.IsSnowAt(p, h) && h < 42f;   // 草原
+                    return !terrain.IsDesertAt(p) && !terrain.IsSnowAt(p, h) && h < cfg.beastMaxHeight;   // 草原
                 case MonsterType.Insect:
                     return terrain.IsDesertAt(p) || IsNearWater(terrain, p);   // 沙漠/水岸
             }
@@ -150,10 +145,11 @@ namespace RoverHaven
 
         static bool IsNearWater(TerrainGenerator terrain, Vector3 p)
         {
+            float r = GameConfig.Monsters.insectWaterCheckRadius;
             for (int d = 0; d < 8; d++)
             {
                 float ang = d * 45f * Mathf.Deg2Rad;
-                Vector3 q = p + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * 12f;
+                Vector3 q = p + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * r;
                 if (q.x < 0f || q.z < 0f || q.x > terrain.WorldSize || q.z > terrain.WorldSize) continue;
                 if (terrain.SampleHeight(q) < terrain.WaterLevelY - 0.5f) return true;
             }
@@ -163,7 +159,7 @@ namespace RoverHaven
         float DifficultyScale(GameManager gm)
         {
             int day = gm.Clock != null ? gm.Clock.SurvivalDay : 1;
-            return 1f + Mathf.Max(0, day - 1) * difficultyPerDay;
+            return 1f + Mathf.Max(0, day - 1) * GameConfig.Monsters.difficultyPerDay;
         }
 
         public Monster SpawnMonster(MonsterType t, Vector3 pos, float hpScale, float damageScale)

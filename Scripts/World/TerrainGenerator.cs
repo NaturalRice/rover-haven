@@ -8,26 +8,19 @@ namespace RoverHaven
     /// - 湿度×温度双噪声生态：草原、沙漠、雪原、山地岩壁、雪山顶、岸滩
     /// - 灰盒装饰：树木、岩石、废墟城市建筑（注册为圆形障碍并静态合批）
     /// - 资源节点：树木=木材、岩石=石材、废墟=钢材、浆果丛=食物、燃料桶=燃料、医疗箱=药品
+    /// 尺寸/密度/节点参数见 Resources/Configs/WorldGenConfig（GameConfig.World）。
     /// </summary>
     [DefaultExecutionOrder(-60)]
     public class TerrainGenerator : MonoBehaviour
     {
-        [Header("地形尺寸")]
-        public int worldSize = 1000;
-        public int heightmapResolution = 257;
-        public int alphamapResolution = 256;
-        public float maxTerrainHeight = 90f;
-        public float waterLevel = 9f;
-
-        [Header("生成密度")]
-        public int decorAttempts = 2600;
-        public int maxTrees = 520;
-        public int maxRocks = 190;
-        public int maxBuildings = 60;
-
         public bool IsReady { get; private set; }
         public float WaterLevelY => waterLevel;
         public int WorldSize => worldSize;
+
+        // 配置便捷读取（沿用原字段名）：尺寸/密度见 Resources/Configs/WorldGenConfig
+        int worldSize => GameConfig.World.worldSize;
+        float waterLevel => GameConfig.World.waterLevel;
+        float maxTerrainHeight => GameConfig.World.maxTerrainHeight;
 
         Terrain terrain;
         TerrainData data;
@@ -105,9 +98,10 @@ namespace RoverHaven
         /// <summary>计算归一化坐标 (nx,nz ∈ 0..1) 处的世界高度（米）。</summary>
         float HeightAt(float nx, float nz)
         {
+            var cfg = GameConfig.World;
             float e = Fbm01(nx * 3.0f, nz * 3.0f, offElev, 5);
             float mtn = Smooth01((Fbm01(nx * 1.15f, nz * 1.15f, offMtn, 3) - 0.52f) / 0.20f);
-            float h = waterLevel + 2f + e * 9f + Mathf.Pow(e, 1.6f) * mtn * 68f;
+            float h = cfg.waterLevel + 2f + e * 9f + Mathf.Pow(e, 1.6f) * mtn * 68f;
 
             // 河流：脊形噪声的窄带，穿山形成峡谷水道
             float riv = 1f - Mathf.Abs(2f * Fbm01(nx * 2.3f, nz * 2.3f, offRiver, 3) - 1f);
@@ -115,15 +109,16 @@ namespace RoverHaven
             // 湖泊：低频区块
             float lakeMask = Smooth01((Fbm01(nx * 1.35f, nz * 1.35f, offLake, 2) - 0.75f) / 0.05f);
 
-            h = Mathf.Lerp(h, waterLevel - 4.5f, Mathf.Max(riverMask * 0.92f, lakeMask * 0.85f));
-            return Mathf.Clamp(h, 0f, maxTerrainHeight);
+            h = Mathf.Lerp(h, cfg.waterLevel - 4.5f, Mathf.Max(riverMask * 0.92f, lakeMask * 0.85f));
+            return Mathf.Clamp(h, 0f, cfg.maxTerrainHeight);
         }
 
         // ---- 高度图 ----
 
         void BuildHeightmap()
         {
-            int res = heightmapResolution;
+            var cfg = GameConfig.World;
+            int res = cfg.heightmapResolution;
             float[,] heights = new float[res, res];
             for (int z = 0; z < res; z++)
             {
@@ -131,13 +126,13 @@ namespace RoverHaven
                 for (int x = 0; x < res; x++)
                 {
                     float nx = x / (float)(res - 1);
-                    heights[z, x] = HeightAt(nx, nz) / maxTerrainHeight;
+                    heights[z, x] = HeightAt(nx, nz) / cfg.maxTerrainHeight;
                 }
             }
 
             if (data == null) data = new TerrainData();
             data.heightmapResolution = res;
-            data.size = new Vector3(worldSize, maxTerrainHeight, worldSize);
+            data.size = new Vector3(cfg.worldSize, cfg.maxTerrainHeight, cfg.worldSize);
             data.SetHeights(0, 0, heights);
 
             if (terrain == null)
@@ -158,7 +153,8 @@ namespace RoverHaven
 
         void BuildAlphamap()
         {
-            int res = alphamapResolution;
+            var cfg = GameConfig.World;
+            int res = cfg.alphamapResolution;
             Texture2D grass = MakeSplatTexture(GrassColor, Grass2Color, 1);
             Texture2D sand = MakeSplatTexture(SandColor, SandColor * 0.92f, 2);
             Texture2D rock = MakeSplatTexture(RockColor, RockColor * 0.9f, 3);
@@ -193,7 +189,7 @@ namespace RoverHaven
                     // 山地岩壁
                     float wRock = Smooth01((h - 40f) / 12f) * (1f - wSnow);
                     // 岸滩沙
-                    float wShore = Smooth01((waterLevel + 2.4f - h) / 1.7f) * (1f - wSnow);
+                    float wShore = Smooth01((GameConfig.World.waterLevel + 2.4f - h) / 1.7f) * (1f - wSnow);
                     // 草原裸土斑
                     float wDirt = Smooth01((Fbm01(nx * 9f, nz * 9f, offDetail, 2) - 0.60f) / 0.14f)
                         * (1f - wDesert) * (1f - wSnow) * (1f - wRock);
@@ -233,12 +229,13 @@ namespace RoverHaven
 
         void BuildWater()
         {
+            var cfg = GameConfig.World;
             var water = GameObject.CreatePrimitive(PrimitiveType.Plane);
             water.name = "Water";
             Object.Destroy(water.GetComponent<MeshCollider>());
             water.transform.SetParent(transform, false);
-            water.transform.localPosition = new Vector3(worldSize * 0.5f, waterLevel, worldSize * 0.5f);
-            water.transform.localScale = new Vector3(worldSize / 10f, 1f, worldSize / 10f);
+            water.transform.localPosition = new Vector3(cfg.worldSize * 0.5f, cfg.waterLevel, cfg.worldSize * 0.5f);
+            water.transform.localScale = new Vector3(cfg.worldSize / 10f, 1f, cfg.worldSize / 10f);
 
             var mat = new Material(Shader.Find("Standard"));
             mat.color = new Color(0.18f, 0.38f, 0.55f, 0.62f);
@@ -269,14 +266,15 @@ namespace RoverHaven
             Material canopyMat = MakeMat(new Color(0.16f, 0.34f, 0.15f));
             Material rockMat = MakeMat(new Color(0.44f, 0.45f, 0.48f));
 
+            var wcfg = GameConfig.World;
             int trees = 0, rocks = 0;
-            for (int i = 0; i < decorAttempts && (trees < maxTrees || rocks < maxRocks); i++)
+            for (int i = 0; i < wcfg.decorAttempts && (trees < wcfg.maxTrees || rocks < wcfg.maxRocks); i++)
             {
                 Vector3 p = new Vector3(
-                    (float)rng.NextDouble() * worldSize, 0f,
-                    (float)rng.NextDouble() * worldSize);
+                    (float)rng.NextDouble() * wcfg.worldSize, 0f,
+                    (float)rng.NextDouble() * wcfg.worldSize);
                 float h = SampleHeight(p);
-                if (h <= waterLevel + 2.6f) continue;
+                if (h <= wcfg.waterLevel + 2.6f) continue;
 
                 bool desert = IsDesertAt(p);
                 bool snow = IsSnowAt(p, h);
@@ -287,13 +285,13 @@ namespace RoverHaven
 
                 if (!desert && !snow && h < 42f)
                 {
-                    if (trees >= maxTrees) continue;
+                    if (trees >= wcfg.maxTrees) continue;
                     SpawnTree(p, h, decorRoot.transform, trunkMat, canopyMat);
                     trees++;
                 }
                 else
                 {
-                    if (rocks >= maxRocks) continue;
+                    if (rocks >= wcfg.maxRocks) continue;
                     SpawnRock(p, h, decorRoot.transform, rockMat);
                     rocks++;
                 }
@@ -347,7 +345,8 @@ namespace RoverHaven
 
             // 资源节点：木材
             var node = trunk.AddComponent<ResourceNode>();
-            node.Init(ResourceType.Wood, 6 + (int)(rng.NextDouble() * 4), 6f, true);
+            var def = GameConfig.World.GetNodeDef(ResourceType.Wood);
+            node.Init(ResourceType.Wood, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
         }
 
         void SpawnRock(Vector3 p, float h, Transform parent, Material mat)
@@ -368,7 +367,8 @@ namespace RoverHaven
 
             // 资源节点：石材（岩石本体保留，采尽后等待刷新）
             var node = rock.AddComponent<ResourceNode>();
-            node.Init(ResourceType.Stone, 4 + (int)(rng.NextDouble() * 4), 8f, false);
+            var def = GameConfig.World.GetNodeDef(ResourceType.Stone);
+            node.Init(ResourceType.Stone, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
         }
 
         void BuildCity()
@@ -380,6 +380,9 @@ namespace RoverHaven
             Material buildingDarkMat = MakeMat(new Color(0.30f, 0.31f, 0.34f));
 
             int built = 0;
+            var wcfg = GameConfig.World;
+            int wsize = wcfg.worldSize;
+            int maxBuildings = wcfg.maxBuildings;
             const int cell = 26;
             const float cityThreshold = 0.70f;
 
@@ -387,14 +390,14 @@ namespace RoverHaven
             Vector3 bestPos = new Vector3(-1f, 0f, -1f);
             float bestNoise = -1f;
 
-            for (int cx = cell; cx < worldSize - cell && built < maxBuildings; cx += cell)
+            for (int cx = cell; cx < wsize - cell && built < maxBuildings; cx += cell)
             {
-                for (int cz = cell; cz < worldSize - cell && built < maxBuildings; cz += cell)
+                for (int cz = cell; cz < wsize - cell && built < maxBuildings; cz += cell)
                 {
                     Vector3 p = new Vector3(
                         cx + (float)rng.NextDouble() * 14f, 0f,
                         cz + (float)rng.NextDouble() * 14f);
-                    float city = Fbm01(p.x / worldSize * 1.3f, p.z / worldSize * 1.3f, offCity, 3);
+                    float city = Fbm01(p.x / wsize * 1.3f, p.z / wsize * 1.3f, offCity, 3);
                     float h = SampleHeight(p);
                     bool terrainOk = CityTerrainOk(p, h);
 
@@ -475,7 +478,8 @@ namespace RoverHaven
 
             // 资源节点：废墟钢材（建筑保留，采尽后等待刷新）；采集距离按障碍半径扩展
             var node = b.AddComponent<ResourceNode>();
-            node.Init(ResourceType.Steel, 10 + (int)(rng.NextDouble() * 8), 12f, false, Mathf.Max(sx, sz) * 0.62f);
+            var def = GameConfig.World.GetNodeDef(ResourceType.Steel);
+            node.Init(ResourceType.Steel, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted, Mathf.Max(sx, sz) * 0.62f);
 
             // 医疗箱：部分废墟旁（放在建筑体积之外）
             if (rng.NextDouble() < 0.3)
@@ -511,7 +515,8 @@ namespace RoverHaven
             WorldObstacles.Register(new Vector3(crate.transform.position.x, 0f, crate.transform.position.z), 0.5f);
 
             var node = crate.AddComponent<ResourceNode>();
-            node.Init(ResourceType.Medicine, 2 + (int)(rng.NextDouble() * 2), 10f, true);
+            var def = GameConfig.World.GetNodeDef(ResourceType.Medicine);
+            node.Init(ResourceType.Medicine, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
         }
 
         // ---- 灰盒采集道具 ----
@@ -525,8 +530,9 @@ namespace RoverHaven
             Material berryMat = MakeMat(new Color(0.75f, 0.18f, 0.20f));
             Material barrelMat = MakeMat(new Color(0.80f, 0.35f, 0.10f));
 
+            var pcfg = GameConfig.World;
             int bushes = 0, barrels = 0;
-            for (int i = 0; i < 2000 && (bushes < 130 || barrels < 90); i++)
+            for (int i = 0; i < pcfg.propAttempts && (bushes < pcfg.maxBerryBushes || barrels < pcfg.maxFuelBarrels); i++)
             {
                 Vector3 p = new Vector3(
                     (float)rng.NextDouble() * worldSize, 0f,
@@ -538,7 +544,7 @@ namespace RoverHaven
                 if (Mathf.Abs(h2 - h) > 2.5f) continue;
 
                 bool grassArea = !IsDesertAt(p) && !IsSnowAt(p, h) && h < 42f;
-                if (grassArea && bushes < 130)
+                if (grassArea && bushes < pcfg.maxBerryBushes)
                 {
                     // 浆果丛：灌木 + 红色浆果块
                     var bush = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -562,10 +568,11 @@ namespace RoverHaven
                     Object.Destroy(berry.GetComponent<Collider>());
 
                     var node = bush.AddComponent<ResourceNode>();
-                    node.Init(ResourceType.Food, 2 + (int)(rng.NextDouble() * 3), 4f, true);
+                    var def = GameConfig.World.GetNodeDef(ResourceType.Food);
+                    node.Init(ResourceType.Food, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
                     bushes++;
                 }
-                else if (barrels < 90)
+                else if (barrels < pcfg.maxFuelBarrels)
                 {
                     // 燃料桶
                     var barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -581,7 +588,8 @@ namespace RoverHaven
                     WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.55f);
 
                     var node = barrel.AddComponent<ResourceNode>();
-                    node.Init(ResourceType.Fuel, 3 + (int)(rng.NextDouble() * 3), 8f, true);
+                    var def = GameConfig.World.GetNodeDef(ResourceType.Fuel);
+                    node.Init(ResourceType.Fuel, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
                     barrels++;
                 }
             }

@@ -6,6 +6,7 @@ namespace RoverHaven
 {
     /// <summary>
     /// 灰盒UI构建工具：运行时代码构建UGUI层级（美术化阶段可替换为场景内置UI资产）。
+    /// 颜色/字号/排版参数由 HUDController 从 Resources/Configs/UIConfig 读取后传入。
     /// </summary>
     public static class UIBuilder
     {
@@ -17,11 +18,12 @@ namespace RoverHaven
             public Vector2 OffsetMax;
         }
 
-        public static readonly Color PanelColor = new Color(0.05f, 0.06f, 0.08f, 0.85f);
-        public static readonly Color PanelLightColor = new Color(0.10f, 0.11f, 0.14f, 0.96f);
-        public static readonly Color TextColor = new Color(0.92f, 0.93f, 0.95f);
-        public static readonly Color TextDimColor = new Color(0.62f, 0.64f, 0.68f);
-        public static readonly Color ButtonColor = new Color(0.20f, 0.22f, 0.26f, 0.95f);
+        // 基础配色改由 UIConfig 提供（原硬编码值见 UIConfig 默认值）
+        public static Color PanelColor => GameConfig.UI.panelColor;
+        public static Color PanelLightColor => GameConfig.UI.panelLightColor;
+        public static Color TextColor => GameConfig.UI.textColor;
+        public static Color TextDimColor => GameConfig.UI.textDimColor;
+        public static Color ButtonColor => GameConfig.UI.buttonColor;
 
         static Font font;
 
@@ -64,6 +66,27 @@ namespace RoverHaven
             }
         }
 
+        static Sprite white;
+
+        /// <summary>纯白方形Sprite：供数值条填充使用（Image 无 sprite 时 fillAmount 会被忽略）。</summary>
+        public static Sprite WhiteSprite
+        {
+            get
+            {
+                if (white != null) return white;
+                const int size = 8;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                var px = new Color32[size * size];
+                for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, 255);
+                tex.SetPixels32(px);
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Bilinear;
+                tex.Apply();
+                white = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+                return white;
+            }
+        }
+
         // ---- 布局辅助 ----
 
         /// <summary>以指定锚点为原点的矩形（x/y 相对锚点，可为负）。</summary>
@@ -94,6 +117,7 @@ namespace RoverHaven
 
         public static Canvas CreateRootCanvas()
         {
+            var ui = GameConfig.UI;
             var go = new GameObject("HUDCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -101,8 +125,8 @@ namespace RoverHaven
 
             var scaler = go.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = ui.referenceResolution;
+            scaler.matchWidthOrHeight = ui.matchWidthOrHeight;
 
             if (Object.FindObjectOfType<EventSystem>() == null)
             {
@@ -124,6 +148,61 @@ namespace RoverHaven
             return rt;
         }
 
+        /// <summary>
+        /// 统一的九宫格绘制入口：所有面板 / 按钮 / 条框共用。
+        /// 通过 pixelsPerUnitMultiplier 把每个精灵自带的边框归一化到目标圆角半径（画布像素），
+        /// 因此不同尺寸、不同九宫格边距的精灵都会得到同一套圆角，四角不会被拉伸、边缘不会被压扁。
+        /// </summary>
+        public static void ApplySliced(Image img, Sprite sprite, float cornerRadiusPx)
+        {
+            if (img == null || sprite == null) return;
+
+            img.sprite = sprite;
+            img.type = Image.Type.Sliced;
+            img.color = Color.white;
+
+            Vector4 border = sprite.border;
+            float borderPx = Mathf.Max(Mathf.Max(border.x, border.y), Mathf.Max(border.z, border.w));
+            if (borderPx <= 0.01f)
+            {
+                // 精灵没有九宫格边框：无角部可保护，保持整体拉伸
+                img.pixelsPerUnitMultiplier = 1f;
+                return;
+            }
+
+            // 渲染后的边框像素 = borderPx * (canvasRefPPU / spritePPU) / pixelsPerUnitMultiplier
+            // CanvasScaler 的参考 Pixels Per Unit 默认为 100
+            const float canvasRefPpu = 100f;
+            float spriteScale = canvasRefPpu / Mathf.Max(1f, sprite.pixelsPerUnit);
+            img.pixelsPerUnitMultiplier = Mathf.Max(1f, borderPx * spriteScale / Mathf.Max(1f, cornerRadiusPx));
+        }
+
+        /// <summary>
+        /// 竖长条元素（滑轨等）绘制：按目标显示宽度等比例归一化，
+        /// 左右边框/端部装饰与原图比例一致，中段竖向拉伸不变形。
+        /// </summary>
+        public static void ApplyVerticalBar(Image img, Sprite sprite, float displayWidth)
+        {
+            if (img == null || sprite == null) return;
+            img.sprite = sprite;
+            img.type = Image.Type.Sliced;
+            img.color = Color.white;
+            const float canvasRefPpu = 100f;
+            float spriteScale = canvasRefPpu / Mathf.Max(1f, sprite.pixelsPerUnit);
+            img.pixelsPerUnitMultiplier = Mathf.Max(1f, sprite.rect.width * spriteScale / Mathf.Max(1f, displayWidth));
+        }
+
+        /// <summary>简单图（图标/滑块把手）：等比显示，不拉伸。</summary>
+        public static void ApplySimple(Image img, Sprite sprite)
+        {
+            if (img == null || sprite == null) return;
+            img.sprite = sprite;
+            img.type = Image.Type.Simple;
+            img.preserveAspect = true;
+            img.color = Color.white;
+            img.pixelsPerUnitMultiplier = 1f;
+        }
+
         public static RectTransform PanelRect(Transform parent, string name, UIRect rect, Color? color = null)
         {
             var rt = NewRect(parent, name, rect);
@@ -138,9 +217,7 @@ namespace RoverHaven
                 Sprite sprite = light ? skin.panelLightSprite : skin.panelSprite;
                 if (sprite != null && (color == null || color.Value.a > 0.5f))
                 {
-                    img.sprite = sprite;
-                    img.type = Image.Type.Sliced;
-                    img.color = (color ?? Color.white);
+                    ApplySliced(img, sprite, GameConfig.UI.panelCornerRadius);
                     // 近黑色的全屏遮罩保持原色调；普通面板用白底显纹理
                     Color c = color ?? PanelColor;
                     if (c.a > 0.9f && c.r < 0.15f && c.g < 0.15f) img.color = c;
@@ -179,15 +256,13 @@ namespace RoverHaven
         /// <summary>创建进度条：返回填充Image（fillAmount驱动），背景通过 out 返回。</summary>
         public static Image Bar(Transform parent, string name, Color fillColor, UIRect rect, out Image background)
         {
-            background = ImageRect(parent, name + "BG", new Color(0.10f, 0.10f, 0.12f, 0.9f), rect);
+            background = ImageRect(parent, name + "BG", GameConfig.UI.barBgColor, rect);
 
-            // 条框皮肤Sprite（九宫格）
+            // 条框皮肤Sprite（九宫格，统一小圆角，避免薄条被边框挤压变形）
             var skin = UISkin.Instance;
             if (skin != null && skin.barFrameSprite != null)
             {
-                background.sprite = skin.barFrameSprite;
-                background.type = Image.Type.Sliced;
-                background.color = Color.white;
+                ApplySliced(background, skin.barFrameSprite, GameConfig.UI.barCornerRadius);
             }
 
             Image fill = ImageRect(background.transform, name, fillColor, new UIRect
@@ -197,6 +272,9 @@ namespace RoverHaven
                 OffsetMin = new Vector2(3f, 3f),
                 OffsetMax = new Vector2(-3f, -3f),
             });
+            // 必须指定 sprite：Image 在 activeSprite 为空时会退回默认四边形并忽略 fillAmount，
+            // 导致数值条永远显示满格、不随数值伸缩
+            fill.sprite = WhiteSprite;
             fill.type = Image.Type.Filled;
             fill.fillMethod = Image.FillMethod.Horizontal;
             fill.fillOrigin = (int)Image.OriginHorizontal.Left;
@@ -204,19 +282,25 @@ namespace RoverHaven
             return fill;
         }
 
-        public static Button ButtonRect(Transform parent, string name, string label, int fontSize, Color bg, Color labelColor, UIRect rect)
+        /// <summary>
+        /// 通用按钮：与面板共用同一套九宫格绘制入口（统一圆角、四角不拉伸）。
+        /// spriteOverride：按钮专属贴图（如右下功能按钮），为空则用全局 buttonSprite。
+        /// labelRect：文字区域（专属贴图自带图标时用底部文字区），为空则铺满按钮。
+        /// </summary>
+        public static Button ButtonRect(Transform parent, string name, string label, int fontSize, Color bg, Color labelColor, UIRect rect,
+            Sprite spriteOverride = null, UIRect? labelRect = null)
         {
             var rt = NewRect(parent, name, rect);
             var img = rt.gameObject.AddComponent<Image>();
             img.raycastTarget = true;
 
-            // 按钮皮肤Sprite（九宫格），原色作为色调提亮使用
+            // 统一绘制：专属贴图优先，其次全局按钮皮肤；有精灵时统一使用 buttonTint 色调
             var skin = UISkin.Instance;
-            if (skin != null && skin.buttonSprite != null)
+            Sprite sprite = spriteOverride != null ? spriteOverride : (skin != null ? skin.buttonSprite : null);
+            if (sprite != null)
             {
-                img.sprite = skin.buttonSprite;
-                img.type = Image.Type.Sliced;
-                img.color = Color.Lerp(bg, Color.white, 0.45f);
+                ApplySliced(img, sprite, GameConfig.UI.buttonCornerRadius);
+                img.color = GameConfig.UI.buttonTint;
             }
             else
             {
@@ -226,8 +310,8 @@ namespace RoverHaven
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             btn.onClick.AddListener(AudioManager.PlayUiClick);   // 全部按钮统一挂点击音
-            var txt = Label(rt, name + "Label", label, fontSize, labelColor, TextAnchor.MiddleCenter,
-                new UIRect { AnchorMin = Vector2.zero, AnchorMax = Vector2.one, OffsetMin = Vector2.zero, OffsetMax = Vector2.zero });
+            UIRect textArea = labelRect ?? new UIRect { AnchorMin = Vector2.zero, AnchorMax = Vector2.one, OffsetMin = Vector2.zero, OffsetMax = Vector2.zero };
+            var txt = Label(rt, name + "Label", label, fontSize, labelColor, TextAnchor.MiddleCenter, textArea);
             txt.raycastTarget = false;
             return btn;
         }

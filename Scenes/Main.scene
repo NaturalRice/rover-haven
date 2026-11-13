@@ -447,15 +447,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9c25de1f86a0eaa4d9cd9f6b10709525, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  worldSize: 1000
-  heightmapResolution: 257
-  alphamapResolution: 256
-  maxTerrainHeight: 90
-  waterLevel: 9
-  decorAttempts: 2600
-  maxTrees: 520
-  maxRocks: 190
-  maxBuildings: 60
 --- !u!4 &214178943
 Transform:
   m_ObjectHideFlags: 0
@@ -1429,12 +1420,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2d88f1de97ecbf44dace13e271d82481, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  maxSpeed: 17
-  maxReverseSpeed: 7
-  acceleration: 8
-  braking: 15
-  turnDegreesPerSec: 55
-  fuelPerMeter: 0.01
   frontWheelPivotL: {fileID: 1317010917}
   frontWheelPivotR: {fileID: 1219514058}
   headlightL: {fileID: 1926417220}
@@ -1500,11 +1485,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: aa2cdfc7b0f12d440a6b43de1668eba9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  range: 20
-  fireInterval: 0.6
-  damage: 10
-  projectileSpeed: 90
-  aimToleranceDeg: 14
 --- !u!1 &1148069151
 GameObject:
   m_ObjectHideFlags: 0
@@ -2500,10 +2480,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 23d96e189fdd9ab41a60e65dec3288fe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  orbitDegreesPerPixel: 0.22
-  keyboardOrbitDegPerSec: 45
-  joystickRadius: 110
-  joystickDeadZone: 0.14
 --- !u!114 &1565292094
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2555,16 +2531,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 14ccdbf6fa26a024488f665b593f84f6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  hungerPerHour: 8.5
-  thirstPerHour: 12
-  starveHpPerHour: 4
-  dehydrateHpPerHour: 8
-  eatHungerReduction: 40
-  drinkThirstReduction: 40
-  medicineHpRestore: 35
-  vehicleFuelPerItem: 10
-  repairHpRestore: 40
-  repairPartRestore: 15
 --- !u!114 &1565292098
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2577,9 +2543,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: de6f928ae4123294db8c428b48a766b9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  gatherRange: 7
-  channelSeconds: 1.5
-  yieldPerGather: 3
 --- !u!114 &1565292099
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2592,15 +2555,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 79f02d401bb895d4ead9f1975a44def1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  spawnInterval: 2.5
-  capZombie: 10
-  capBeast: 8
-  capInsect: 6
-  minSpawnDist: 32
-  maxSpawnDist: 75
-  despawnDist: 170
-  nightCapMul: 1.6
-  difficultyPerDay: 0.08
 --- !u!114 &1565292100
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2657,10 +2611,6 @@ MonoBehaviour:
   engineLoop: {fileID: 8300000, guid: 38ceb0d7b2496b74d8f15f802f52e68f, type: 3}
   bgmDay: {fileID: 8300000, guid: 574b19e91f552a746abf9f7646ca047f, type: 3}
   bgmNight: {fileID: 8300000, guid: 1bbe10fe1644dfa469b2ef3af045e391, type: 3}
-  sfxVolume: 0.95
-  bgmVolume: 0.44
-  minDistance3D: 3
-  maxDistance3D: 25
 --- !u!114 &1565292104
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2686,7 +2636,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   panelSprite: {fileID: 21300000, guid: f4454f8705afde443aec77530c4dc2ac, type: 3}
-  panelLightSprite: {fileID: 21300000, guid: b14ac9a02dcb894488d695c3a589c245, type: 3}
+  panelLightSprite: {fileID: 21300000, guid: c625b2feab08a22419f3b2a47fe934c9, type: 3}
   buttonSprite: {fileID: 21300000, guid: 6d04ecae9d5041844a16560ae9d7a177, type: 3}
   barFrameSprite: {fileID: 21300000, guid: f4454f8705afde443aec77530c4dc2ac, type: 3}
   titleBackgroundSprite: {fileID: 21300000, guid: f557a06d066dca540ba55bc6b03abc6d, type: 3}
@@ -2695,6 +2645,15 @@ MonoBehaviour:
   bottomLeftPanelSprite: {fileID: 21300000, guid: a1d98709d8311e346a8df281fa41b7ff, type: 3}
   bottomRightPanelSprite: {fileID: 21300000, guid: 3f1d705b448d15842b383821d448eace, type: 3}
   resourcePanelSprite: {fileID: 21300000, guid: 143d1c2948522df429a37d6a5c844641, type: 3}
+  itemSlotSprite: {fileID: 21300000, guid: c625b2feab08a22419f3b2a47fe934c9, type: 3}
+  scrollTrackSprite: {fileID: 21300000, guid: 147f9073ebd85a54f871a2b96080de59, type: 3}
+  scrollThumbSprite: {fileID: 21300000, guid: 845d348b0228c8c4292241f523619686, type: 3}
+  btnBackpackSprite: {fileID: 21300000, guid: 521d4e10045c60340b6b87031242739e, type: 3}
+  btnInventorySprite: {fileID: 21300000, guid: 1abcf2af746592c4592490a38dc4a6c4, type: 3}
+  btnCraftSprite: {fileID: 21300000, guid: aef09a6266212394ea96e1aac3452187, type: 3}
+  btnDeploySprite: {fileID: 21300000, guid: 7c951c272fbd77d4ea35c4c264a8d07f, type: 3}
+  btnFootSprite: {fileID: 21300000, guid: 16c0531389b6322418897a2d2b1c238f, type: 3}
+  coinSprite: {fileID: 21300000, guid: 991b2abe1655fb54f825de2c077d911b, type: 3}
   iconWater: {fileID: 21300000, guid: 39c5eaf724fd6dc4c8a509605197d604, type: 3}
   iconFood: {fileID: 21300000, guid: 52317d143862cd448b55bdeb3407f944, type: 3}
   iconWood: {fileID: 21300000, guid: 684ad7c7ed3f00e4d8de131c8207dbd8, type: 3}
@@ -3198,16 +3157,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   target: {fileID: 1016134907}
-  distance: 26
-  minDistance: 11
-  maxDistance: 52
-  pitch: 46
-  pitchMin: 28
-  pitchMax: 72
-  followSpeed: 9
-  orbitDegreesPerPixel: 0.22
-  pitchPerPixel: 0.12
-  zoomFactorPerPixel: 0.0011
 --- !u!4 &1929626138
 Transform:
   m_ObjectHideFlags: 0
