@@ -25,6 +25,7 @@ namespace RoverHaven
         [Header("投射物")]
         [Tooltip("投射物存活时间（秒）")] public float projectileLife = 1.4f;
         [Tooltip("命中判定半径（米）")] public float projectileHitRadius = 1.26f;
+        [Tooltip("炮口距炮管轴心的距离（米）：枪口火光与投射物出发点")] public float muzzleOffset = 0.65f;
 
         [Header("车辆碾压怪物")]
         [Tooltip("车速超过该值时撞击怪物造成碾压伤害")] public float crushSpeedThreshold = 6f;

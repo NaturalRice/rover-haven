@@ -17,6 +17,9 @@ namespace RoverHaven
         float flashTimer;
         GameObject muzzleFlash;
         float aimYaw, aimPitch;
+        Quaternion turretBaseRot = Quaternion.identity;   // 炮塔座初始旋转（模型节点轴补偿）
+        Quaternion barrelBaseRot = Quaternion.identity;   // 炮管初始旋转
+        float muzzleOffset = 0.65f;
 
         static Material projMat, flashMat;
 
@@ -24,25 +27,29 @@ namespace RoverHaven
         {
             stats = GetComponent<VehicleStats>();
             vehicleCtrl = GetComponent<VehicleController>();
-            turretBase = transform.Find("TurretBase");
-            turretBarrel = transform.Find("TurretBarrel");
+            turretBase = FindDeep(transform, "TurretBase");
+            turretBarrel = FindDeep(transform, "TurretBarrel");
 
-            // 炮管挂到炮塔座下，随炮塔一起旋转（保持世界位置视觉不变）
+            // 炮管挂到炮塔座下随炮塔旋转；保留模型原始相对位置
             if (turretBarrel != null && turretBase != null && turretBarrel.parent != turretBase)
             {
                 turretBarrel.SetParent(turretBase, true);
-                turretBarrel.localPosition = new Vector3(0f, 0.07f, 1.4f);
-                turretBarrel.localRotation = Quaternion.identity;
             }
 
-            // 枪口火光
+            // 记录初始旋转补偿：模型节点坐标系可能与车辆坐标不一致，
+            // 瞄准旋转 = 初始旋转 × 瞄准角（偏航/俯仰在已对齐的节点系内进行）
+            if (turretBase != null) turretBaseRot = turretBase.localRotation;
+            if (turretBarrel != null) barrelBaseRot = turretBarrel.localRotation;
+            muzzleOffset = GameConfig.Combat.muzzleOffset;
+
+            // 枪口火光（位于炮口前方）
             if (turretBarrel != null)
             {
                 muzzleFlash = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 Object.Destroy(muzzleFlash.GetComponent<Collider>());
                 muzzleFlash.name = "MuzzleFlash";
                 muzzleFlash.transform.SetParent(turretBarrel, false);
-                muzzleFlash.transform.localPosition = new Vector3(0f, 0f, 1.85f);
+                muzzleFlash.transform.localPosition = new Vector3(0f, 0f, muzzleOffset + 0.12f);
                 muzzleFlash.transform.localScale = new Vector3(0.28f, 0.28f, 0.28f);
                 muzzleFlash.GetComponent<MeshRenderer>().sharedMaterial = FlashMat;
                 muzzleFlash.SetActive(false);
@@ -65,6 +72,18 @@ namespace RoverHaven
                 if (flashMat == null) flashMat = new Material(Shader.Find("Standard")) { color = new Color(1f, 0.92f, 0.5f) };
                 return flashMat;
             }
+        }
+
+        /// <summary>按名称在层级中深度查找（支持模型放在容器节点下）。</summary>
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                var r = FindDeep(t.GetChild(i), name);
+                if (r != null) return r;
+            }
+            return null;
         }
 
         void Update()
@@ -110,8 +129,8 @@ namespace RoverHaven
 
             aimYaw = Mathf.MoveTowardsAngle(aimYaw, targetYaw, cfg.turretYawSpeed * Time.deltaTime);
             aimPitch = Mathf.MoveTowards(aimPitch, targetPitch, cfg.turretPitchSpeed * Time.deltaTime);
-            turretBase.localRotation = Quaternion.Euler(0f, aimYaw, 0f);
-            turretBarrel.localRotation = Quaternion.Euler(-aimPitch, 0f, 0f);
+            turretBase.localRotation = turretBaseRot * Quaternion.Euler(0f, aimYaw, 0f);
+            turretBarrel.localRotation = barrelBaseRot * Quaternion.Euler(-aimPitch, 0f, 0f);
 
             fireTimer -= Time.deltaTime;
             bool aimed = Mathf.Abs(Mathf.DeltaAngle(aimYaw, targetYaw)) < cfg.aimToleranceDeg;
@@ -130,7 +149,7 @@ namespace RoverHaven
                 flashTimer = 0.06f;
             }
 
-            Vector3 origin = turretBarrel.position + turretBarrel.forward * 0.95f;
+            Vector3 origin = turretBarrel.position + turretBarrel.forward * muzzleOffset;
             AudioManager.PlayTurretShot(origin);
             Vector3 aimPoint = target.transform.position + Vector3.up * 0.8f;
             Vector3 dir = (aimPoint - origin).normalized;

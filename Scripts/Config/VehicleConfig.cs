@@ -33,6 +33,7 @@ namespace RoverHaven
         [Tooltip("部署基地要求车速低于该值")] public float deployMaxSpeed = 1.5f;
         [Tooltip("水位低于水面该深度视为深水，阻挡车辆")] public float deepWaterBlockDepth = 0.35f;
         [Tooltip("撞到障碍后速度保留比例")] public float obstacleSpeedFactor = 0.6f;
+        [Tooltip("车轮半径（米）：行驶时轮胎滚动角速度 = 车速 / 轮半径")] public float wheelRadius = 0.65f;
 
         [Header("部件清单（顺序与升级效果一一对应）")]
         [Tooltip("部件名称同时是存档匹配键：改名后旧存档将无法恢复该部件的等级/耐久")]

@@ -26,7 +26,9 @@ namespace RoverHaven
         void Update()
         {
             float dt = Time.deltaTime;
-            transform.position += dir * (speed * dt);
+            Vector3 prev = transform.position;
+            Vector3 next = prev + dir * (speed * dt);
+            transform.position = next;
             life -= dt;
             if (life <= 0f)
             {
@@ -34,14 +36,17 @@ namespace RoverHaven
                 return;
             }
 
+            // 线段-球体命中检测：高速投射物在低帧率下单帧位移可达数米，
+            // 只检测终点会"隧穿"目标，改为检测本帧移动线段到怪物中心的最近距离
             float hitR = GameConfig.Combat.projectileHitRadius;
             var others = MonsterManager.Alive;
             for (int i = 0; i < others.Count; i++)
             {
                 Monster m = others[i];
                 if (m == null || m.IsDead) continue;
-                Vector3 toM = m.transform.position + Vector3.up * 0.8f - transform.position;
-                if (toM.sqrMagnitude < hitR * hitR)
+                Vector3 mc = m.transform.position + Vector3.up * 0.8f;
+                Vector3 closest = ClosestPointOnSegment(prev, next, mc);
+                if ((closest - mc).sqrMagnitude < hitR * hitR)
                 {
                     m.TakeDamage(damage);
                     SpawnHitFlash();
@@ -49,6 +54,15 @@ namespace RoverHaven
                     return;
                 }
             }
+        }
+
+        static Vector3 ClosestPointOnSegment(Vector3 a, Vector3 b, Vector3 p)
+        {
+            Vector3 ab = b - a;
+            float sqr = ab.sqrMagnitude;
+            if (sqr < 1e-6f) return a;
+            float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / sqr);
+            return a + ab * t;
         }
 
         static Material HitMat

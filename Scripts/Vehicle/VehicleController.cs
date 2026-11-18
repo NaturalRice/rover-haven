@@ -16,6 +16,8 @@ namespace RoverHaven
         [Header("引用")]
         public Transform frontWheelPivotL;
         public Transform frontWheelPivotR;
+        public Transform rearWheelPivotL;    // 后轮（行驶滚动动画）
+        public Transform rearWheelPivotR;
         public Light headlightL;
         public Light headlightR;
         public Camera miniViewCamera;
@@ -63,6 +65,9 @@ namespace RoverHaven
         float steerVisual;
         bool spawned;
         RenderTexture miniRT;
+        Quaternion frontWheelBaseL = Quaternion.identity, frontWheelBaseR = Quaternion.identity;
+        Quaternion rearWheelBaseL = Quaternion.identity, rearWheelBaseR = Quaternion.identity;
+        float wheelRollAngle;   // 车轮滚动角（度）：前进为正、倒车为负
 
         void Awake()
         {
@@ -75,6 +80,12 @@ namespace RoverHaven
             var gm = GameManager.Instance;
             terrain = gm != null ? gm.Terrain : FindObjectOfType<TerrainGenerator>();
             clock = gm != null ? gm.Clock : FindObjectOfType<TimeSystem>();
+
+            // 记录车轮初始旋转：模型节点坐标系可能与车辆坐标不一致，转向/滚动需叠加在初始旋转之上
+            if (frontWheelPivotL != null) frontWheelBaseL = frontWheelPivotL.localRotation;
+            if (frontWheelPivotR != null) frontWheelBaseR = frontWheelPivotR.localRotation;
+            if (rearWheelPivotL != null) rearWheelBaseL = rearWheelPivotL.localRotation;
+            if (rearWheelPivotR != null) rearWheelBaseR = rearWheelPivotR.localRotation;
         }
 
         void Update()
@@ -150,10 +161,13 @@ namespace RoverHaven
             if (Mathf.Abs(speed) > 0.05f && stats != null)
                 stats.fuel = Mathf.Max(0f, stats.fuel - Mathf.Abs(speed) * dt * cfg.fuelPerMeter);
 
-            // 前轮转向视觉
+            // 车轮动画：前轮转向（偏航）+ 四轮行驶滚动（绕轮轴自旋，角速度=车速/轮半径）
             float steerAngle = steerVisual * 32f;
-            if (frontWheelPivotL != null) frontWheelPivotL.localRotation = Quaternion.Euler(0f, steerAngle, 0f);
-            if (frontWheelPivotR != null) frontWheelPivotR.localRotation = Quaternion.Euler(0f, steerAngle, 0f);
+            wheelRollAngle = Mathf.Repeat(wheelRollAngle + (speed / Mathf.Max(0.1f, cfg.wheelRadius)) * Mathf.Rad2Deg * dt, 360f);
+            if (frontWheelPivotL != null) frontWheelPivotL.localRotation = frontWheelBaseL * Quaternion.Euler(wheelRollAngle, steerAngle, 0f);
+            if (frontWheelPivotR != null) frontWheelPivotR.localRotation = frontWheelBaseR * Quaternion.Euler(wheelRollAngle, steerAngle, 0f);
+            if (rearWheelPivotL != null) rearWheelPivotL.localRotation = rearWheelBaseL * Quaternion.Euler(wheelRollAngle, 0f, 0f);
+            if (rearWheelPivotR != null) rearWheelPivotR.localRotation = rearWheelBaseR * Quaternion.Euler(wheelRollAngle, 0f, 0f);
 
             // 夜间车头灯
             bool night = clock != null && clock.IsNight;
