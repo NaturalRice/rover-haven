@@ -332,9 +332,14 @@ MonoBehaviour:
     y: -170
     width: 340
     height: 66
+  titleQuit:
+    x: -170
+    y: -250
+    width: 340
+    height: 66
   titleHint:
     x: -400
-    y: -300
+    y: -340
     width: 800
     height: 60
   joystickBaseSize: 240

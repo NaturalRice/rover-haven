@@ -20,7 +20,7 @@ MonoBehaviour:
   cameraDefaultDistance: 26
   cameraMinDistance: 11
   cameraMaxDistance: 52
-  cameraDefaultPitch: 46
+  cameraDefaultPitch: 56
   cameraPitchMin: 28
   cameraPitchMax: 72
   cameraFollowSpeed: 9

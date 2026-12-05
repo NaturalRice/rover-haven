@@ -190,11 +190,32 @@ namespace RoverHaven
                 start.onClick.AddListener(StartFreshGame);
             }
 
+            // 退出游戏：WebGL / 微信小游戏无法退出程序，不显示该按钮
+#if !UNITY_WEBGL || UNITY_EDITOR
+            {
+                // 无存档时上方少一个按钮，退出按钮上移一格保持等距
+                float quitY = hasSave ? ui.titleQuit.y : ui.titleQuit.y + (ui.titleStart.y - ui.titleRestart.y);
+                var quitRect = new UIRectDef { x = ui.titleQuit.x, y = quitY, width = ui.titleQuit.width, height = ui.titleQuit.height };
+                var quitBtn = UIBuilder.ButtonRect(overlay, "BtnQuit", "退出游戏", ui.fontSizeNormal, ui.btnRestartColor, UIBuilder.TextColor, quitRect.ToCenter());
+                quitBtn.onClick.AddListener(QuitGame);
+            }
+#endif
+
             UIBuilder.Label(overlay, "ControlHint",
                 "W/S 前进倒车 · A/D 转向 · E 采集 · B 部署基地 · F 下车/上车 · Q/E 环绕视角 · 滚轮缩放",
                 ui.fontSizeTiny, UIBuilder.TextDimColor, TextAnchor.MiddleCenter, ui.titleHint.ToCenter());
 
             Time.timeScale = 0f;   // 标题期间暂停游戏
+        }
+
+        /// <summary>退出游戏（编辑器内停止 Play 模式）。</summary>
+        static void QuitGame()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         void ContinueGame()

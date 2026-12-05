@@ -206,7 +206,9 @@ namespace RoverHaven
         public UIRectDef titleContinue = new UIRectDef { x = -170f, y = -90f, width = 340f, height = 66f };
         public UIRectDef titleStart = new UIRectDef { x = -170f, y = -110f, width = 340f, height = 66f };
         public UIRectDef titleRestart = new UIRectDef { x = -170f, y = -170f, width = 340f, height = 66f };
-        public UIRectDef titleHint = new UIRectDef { x = -400f, y = -300f, width = 800f, height = 60f };
+        [Tooltip("退出游戏按钮（有存档时用该 Y；无存档时自动上移一格，与上方按钮保持等距）")]
+        public UIRectDef titleQuit = new UIRectDef { x = -170f, y = -250f, width = 340f, height = 66f };
+        public UIRectDef titleHint = new UIRectDef { x = -400f, y = -340f, width = 800f, height = 60f };
 
         [Header("虚拟摇杆")]
         public float joystickBaseSize = 240f;

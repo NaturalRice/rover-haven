@@ -30,6 +30,9 @@ namespace RoverHaven
         float growlTimer;
         bool aggro;
         Transform visualRoot;
+        MonsterModelRig rig;      // 美术模型的程序化动画（为空走灰盒）
+        Vector3 lastPos;          // 上一帧位置，用于推算移动速度
+        float locomotion;         // 0..1 移动强度（平滑）
 
         static VehicleController vehicle;
         static TerrainGenerator terrain;
@@ -71,6 +74,13 @@ namespace RoverHaven
         public void SetVisualRoot(Transform root)
         {
             visualRoot = root;
+            lastPos = transform.position;
+        }
+
+        /// <summary>绑定程序化动画（美术模型）；为 null 时走灰盒摆动。</summary>
+        public void SetRig(MonsterModelRig r)
+        {
+            rig = r;
         }
 
         void Update()
@@ -83,6 +93,8 @@ namespace RoverHaven
                 if (deathTimer > 1.1f) Destroy(gameObject);
                 return;
             }
+
+            if (rig != null) DriveRig();
 
             if (terrain == null || !terrain.IsReady || vehicle == null) return;
 
@@ -209,6 +221,7 @@ namespace RoverHaven
 
         void BobVisual()
         {
+            if (rig != null) return;   // 美术模型走程序化动画
             if (visualRoot == null) return;
             float bob = Mathf.Sin(Time.time * moveSpeed * 2.2f + bobPhase) * 0.08f;
             visualRoot.localPosition = new Vector3(0f, bob, 0f);
@@ -216,8 +229,20 @@ namespace RoverHaven
 
         void LungeVisual()
         {
+            if (rig != null) { rig.PlayAttack(); return; }
             if (visualRoot == null) return;
             visualRoot.localPosition = new Vector3(0f, 0.1f, 0.5f);
+        }
+
+        /// <summary>按实际位移推算移动强度，驱动程序化行走动画。</summary>
+        void DriveRig()
+        {
+            float dt = Mathf.Max(0.0001f, Time.deltaTime);
+            float spd = Vector3.Distance(transform.position, lastPos) / dt;
+            lastPos = transform.position;
+            float target = Mathf.Clamp01(spd / Mathf.Max(0.2f, moveSpeed));
+            locomotion = Mathf.Lerp(locomotion, target, dt * 8f);
+            rig.SetLocomotion(locomotion);
         }
 
         void AttackVehicle()
@@ -259,6 +284,7 @@ namespace RoverHaven
         {
             IsDead = true;
             aggro = false;
+            if (rig != null) rig.PlayDeath();
             AudioManager.PlayMonsterDeath(transform.position);
             if (player != null)
             {

@@ -10,7 +10,27 @@ namespace RoverHaven
     /// </summary>
     public class MonsterManager : MonoBehaviour
     {
+        /// <summary>单个怪物的美术配置（暂无模型时留空走灰盒）。</summary>
+        [System.Serializable]
+        public class MonsterVisualConfig
+        {
+            public MonsterType type;
+            [Tooltip("PC 高模（FBX / Prefab，节点须为契约名）")]
+            public GameObject highModel;
+            [Tooltip("WebGL 低模（可空：为空时回退高模）")]
+            public GameObject lowModel;
+            [Tooltip("节点 → 共用材质（高低模共用）")]
+            public List<MonsterPartMaterial> partMaterials = new List<MonsterPartMaterial>();
+        }
+
         public static MonsterManager Instance { get; private set; }
+
+        [Header("美术模型（按怪物类型配置，缺省灰盒）")]
+        public List<MonsterVisualConfig> visuals = new List<MonsterVisualConfig>();
+
+        [Header("测试")]
+        [Tooltip("仅测试用：强制使用低模（验证 WebGL 低模路径），发布前须置 false")]
+        public bool debugForceLowModel;
 
         static readonly List<Monster> alive = new List<Monster>();
         public static IReadOnlyList<Monster> Alive => alive;
@@ -168,9 +188,37 @@ namespace RoverHaven
             go.transform.position = new Vector3(pos.x, 0f, pos.z);
             var m = go.AddComponent<Monster>();
             m.Init(t, pos, hpScale, damageScale);
-            m.SetVisualRoot(BuildVisual(t, go.transform));
+
+            // 优先使用美术模型（高低模按平台切换），无配置时回退灰盒
+            var cfg = FindVisual(t);
+            bool useLow = AssetQuality.LowPoly || debugForceLowModel;
+            var model = cfg != null ? (useLow ? cfg.lowModel : cfg.highModel) : null;
+            if (model == null && cfg != null) model = cfg.highModel;   // 低模缺失时回退高模
+            if (model != null)
+            {
+                var inst = Instantiate(model, go.transform);
+                inst.name = "Visual";
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localScale = Vector3.one;
+                var rig = MonsterModelRig.Build(inst, cfg.partMaterials);
+                m.SetVisualRoot(inst.transform);
+                m.SetRig(rig);
+            }
+            else
+            {
+                m.SetVisualRoot(BuildVisual(t, go.transform));
+            }
+
             Recount();
             return m;
+        }
+
+        /// <summary>查找指定类型的美术模型配置（无则返回 null，走灰盒）。</summary>
+        public MonsterVisualConfig FindVisual(MonsterType t)
+        {
+            for (int i = 0; i < visuals.Count; i++)
+                if (visuals[i] != null && visuals[i].type == t) return visuals[i];
+            return null;
         }
 
         /// <summary>演示/测试用：在指定位置生成怪物。</summary>

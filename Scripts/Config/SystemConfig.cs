@@ -19,7 +19,8 @@ namespace RoverHaven
         public float cameraDefaultDistance = 26f;
         public float cameraMinDistance = 11f;
         public float cameraMaxDistance = 52f;
-        public float cameraDefaultPitch = 46f;
+        [Tooltip("默认仰角：相机相对目标的抬升角度，越大越俯视")]
+        public float cameraDefaultPitch = 56f;
         public float cameraPitchMin = 28f;
         public float cameraPitchMax = 72f;
         public float cameraFollowSpeed = 9f;

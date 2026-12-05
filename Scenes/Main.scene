@@ -1977,6 +1977,128 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 79f02d401bb895d4ead9f1975a44def1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  visuals:
+  - type: 0
+    highModel: {fileID: 919132149155446097, guid: 7e641f3f6fda9b94fa8ad9c559da585c, type: 3}
+    lowModel: {fileID: 919132149155446097, guid: 483aa87d397321448bc8a0b244657452, type: 3}
+    partMaterials:
+    - node: Body
+      material: {fileID: 2100000, guid: 7fb67dc892e25fc429bdf1210da3b1e9, type: 2}
+    - node: Head
+      material: {fileID: 2100000, guid: 17cff45a926b8604799accf35f4030b2, type: 2}
+    - node: ArmL_Upper
+      material: {fileID: 2100000, guid: f0cd3b20cbfddd840836fe30c8d0a4d9, type: 2}
+    - node: ArmL_Lower
+      material: {fileID: 2100000, guid: 740c42e694c9fd94196c1f7281d90d60, type: 2}
+    - node: ArmL_Hand
+      material: {fileID: 2100000, guid: 67ed76073d6b9c946a339f86b90d8360, type: 2}
+    - node: ArmR_Upper
+      material: {fileID: 2100000, guid: e40154a5f2ba6fd4b92c5b720964f352, type: 2}
+    - node: ArmR_Lower
+      material: {fileID: 2100000, guid: 2c482938eb6acb14c802fa38d47b9b53, type: 2}
+    - node: ArmR_Hand
+      material: {fileID: 2100000, guid: 26e9443d85d982b4dadcd85dc3da2b3e, type: 2}
+    - node: LegL_Upper
+      material: {fileID: 2100000, guid: 9d55fb951021d6b4aa8933ddb2d39db4, type: 2}
+    - node: LegL_Lower
+      material: {fileID: 2100000, guid: 8b53506748501994f96e36192dce5d35, type: 2}
+    - node: LegL_Foot
+      material: {fileID: 2100000, guid: bc5b15ec009ea754d9affce01fb8e909, type: 2}
+    - node: LegR_Upper
+      material: {fileID: 2100000, guid: 862b8ddaec42af54db3bfb988d542e06, type: 2}
+    - node: LegR_Lower
+      material: {fileID: 2100000, guid: 8e26aa18cbb576544a60e59cabe2a32e, type: 2}
+    - node: LegR_Foot
+      material: {fileID: 2100000, guid: b4a26fcb49d798a4492cd03b3764d3ef, type: 2}
+  - type: 1
+    highModel: {fileID: 919132149155446097, guid: 451797d178cf7dd4f85e2a3ff2d1caa4, type: 3}
+    lowModel: {fileID: 919132149155446097, guid: 3d15aa6a5f96f5e4696ce7195d7d3ba7, type: 3}
+    partMaterials:
+    - node: Body
+      material: {fileID: 2100000, guid: 6f659ae3955b74148b0ee1165ca0d013, type: 2}
+    - node: Head
+      material: {fileID: 2100000, guid: cf22b0731b0b42f43a7df7a7e4d2eab7, type: 2}
+    - node: Horn
+      material: {fileID: 2100000, guid: d774226939f8bbf46aeb27806caacd48, type: 2}
+    - node: Tail
+      material: {fileID: 2100000, guid: 82f19818ed8b751429523b2224feb4f1, type: 2}
+    - node: LegFL_Upper
+      material: {fileID: 2100000, guid: a3fe385fd8b662c40979e218a2707cd3, type: 2}
+    - node: LegFL_Lower
+      material: {fileID: 2100000, guid: 62721d44727578c47b42c1b071b99c53, type: 2}
+    - node: LegFL_Foot
+      material: {fileID: 2100000, guid: 7d343837319462c429ff588e148edbe4, type: 2}
+    - node: LegFR_Upper
+      material: {fileID: 2100000, guid: a53330321d6e01e46bfc133f843ce6c5, type: 2}
+    - node: LegFR_Lower
+      material: {fileID: 2100000, guid: 1115dfb380ecc1f4bbfe4f452bb3edb0, type: 2}
+    - node: LegFR_Foot
+      material: {fileID: 2100000, guid: 583c78df5d25a58418f9a3a6f9f2b5b9, type: 2}
+    - node: LegBL_Upper
+      material: {fileID: 2100000, guid: 8c2b24004193a794bb6de031c803d476, type: 2}
+    - node: LegBL_Lower
+      material: {fileID: 2100000, guid: 6698a083f88204b45a06d1b9ed4cc4bc, type: 2}
+    - node: LegBL_Foot
+      material: {fileID: 2100000, guid: 2099f6b303a8daa4b8965116b07fce63, type: 2}
+    - node: LegBR_Upper
+      material: {fileID: 2100000, guid: 3057cd510579381419ac131816a5b9fa, type: 2}
+    - node: LegBR_Lower
+      material: {fileID: 2100000, guid: 0cdf2008b2e83ac4fbe084a99b146170, type: 2}
+    - node: LegBR_Foot
+      material: {fileID: 2100000, guid: 1d6081c908dd348469a98a2b726ae2cf, type: 2}
+  - type: 2
+    highModel: {fileID: 919132149155446097, guid: fc035e8f962a3be4b8935d13f599b48d, type: 3}
+    lowModel: {fileID: 919132149155446097, guid: 55d6a3925dba2c04eb5469cc88cc2742, type: 3}
+    partMaterials:
+    - node: SegA
+      material: {fileID: 2100000, guid: 75368491970fa984abbcf4b3e4d4fa89, type: 2}
+    - node: SegB
+      material: {fileID: 2100000, guid: 6068fa452f69cef48bf30ede120ce8e7, type: 2}
+    - node: SegC
+      material: {fileID: 2100000, guid: 5ce51c9b0e069a547a5a9aa406813827, type: 2}
+    - node: AntL
+      material: {fileID: 2100000, guid: dc3eb900426e09d42866e9ee8c5a8780, type: 2}
+    - node: AntR
+      material: {fileID: 2100000, guid: 8724201fe91c67345903a318462171fd, type: 2}
+    - node: Eyes
+      material: {fileID: 2100000, guid: 2a9a996620573dd45af10ea986e877c6, type: 2}
+    - node: LegL0_Upper
+      material: {fileID: 2100000, guid: 541a44365e3cf4946b782a108357e4d2, type: 2}
+    - node: LegL0_Lower
+      material: {fileID: 2100000, guid: cd09af5a45e4915409684d09d8e17e12, type: 2}
+    - node: LegL0_Foot
+      material: {fileID: 2100000, guid: e98ffaeca8d1c7b46b887f6ffa4e7b4f, type: 2}
+    - node: LegL1_Upper
+      material: {fileID: 2100000, guid: 31f62688c8df60941841cac9b3b00204, type: 2}
+    - node: LegL1_Lower
+      material: {fileID: 2100000, guid: 68c3d27d8c69b24469430afdebefac3b, type: 2}
+    - node: LegL1_Foot
+      material: {fileID: 2100000, guid: b1e3b0096b237ad42af4598811e337b0, type: 2}
+    - node: LegL2_Upper
+      material: {fileID: 2100000, guid: fa500fa28fc1c964487c0382d4c9e3a6, type: 2}
+    - node: LegL2_Lower
+      material: {fileID: 2100000, guid: 0939a02a0f44dc64aa57e33c1b0004c2, type: 2}
+    - node: LegL2_Foot
+      material: {fileID: 2100000, guid: 3bd41b1f6c8118043a25c6895b4b40db, type: 2}
+    - node: LegR0_Upper
+      material: {fileID: 2100000, guid: f7fc579c2ba7e5b4a9e443302024a1f1, type: 2}
+    - node: LegR0_Lower
+      material: {fileID: 2100000, guid: 6f4360f672d76fc4496f9ebf125449ad, type: 2}
+    - node: LegR0_Foot
+      material: {fileID: 2100000, guid: 51fcea5d934ab9e42a775f229b45a5ef, type: 2}
+    - node: LegR1_Upper
+      material: {fileID: 2100000, guid: 10154ead1b2f517418a0045273ad443f, type: 2}
+    - node: LegR1_Lower
+      material: {fileID: 2100000, guid: d88aeb1a656bd0846a018c02affeb305, type: 2}
+    - node: LegR1_Foot
+      material: {fileID: 2100000, guid: 02273d524af8d0d49962b23168bd5599, type: 2}
+    - node: LegR2_Upper
+      material: {fileID: 2100000, guid: 15aadfffd48ed9c409273a0c01db6278, type: 2}
+    - node: LegR2_Lower
+      material: {fileID: 2100000, guid: 8054f0ed87c609b4fae3435e5b5e85e6, type: 2}
+    - node: LegR2_Foot
+      material: {fileID: 2100000, guid: 8ea504272de9be34db232a1e90107664, type: 2}
+  debugForceLowModel: 0
 --- !u!114 &1565292100
 MonoBehaviour:
   m_ObjectHideFlags: 0
