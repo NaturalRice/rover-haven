@@ -346,3 +346,14 @@ MonoBehaviour:
   joystickKnobSize: 96
   joystickBaseAlpha: 0.13
   joystickKnobAlpha: 0.3
+  resourceTipGainColor: {r: 0.45, g: 0.92, b: 0.45, a: 1}
+  resourceTipLoseColor: {r: 1, g: 0.4, b: 0.34, a: 1}
+  resourceTipFontSize: 34
+  resourceTipLifetime: 2
+  resourceTipFadeIn: 0.15
+  resourceTipFadeOut: 0.45
+  resourceTipRise: 20
+  resourceTipOffsetY: 46
+  resourceTipLineHeight: 56
+  resourceTipStackWidth: 260
+  resourceTipSortingOrder: 200

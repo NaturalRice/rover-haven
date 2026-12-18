@@ -58,6 +58,10 @@ namespace RoverHaven
             return list;
         }
 
+        /// <summary>资源变更事件：参数为资源 key 与变化量（正=获得，负=消耗）。
+        /// 仅通知表现层（如资源飘字），不参与任何数值逻辑。</summary>
+        public event Action<string, int> ResourceChanged;
+
         public ResourceItem FindBackpackItem(string key)
         {
             for (int i = 0; i < backpack.Count; i++)
@@ -68,7 +72,9 @@ namespace RoverHaven
         public void AddResource(string key, int count)
         {
             var item = FindBackpackItem(key);
-            if (item != null) item.amount += count;
+            if (item == null) return;
+            item.amount += count;
+            if (count != 0) ResourceChanged?.Invoke(key, count);
         }
 
         public bool ConsumeResource(string key, int count)
@@ -76,6 +82,7 @@ namespace RoverHaven
             var item = FindBackpackItem(key);
             if (item == null || item.amount < count) return false;
             item.amount -= count;
+            if (count != 0) ResourceChanged?.Invoke(key, -count);
             return true;
         }
     }

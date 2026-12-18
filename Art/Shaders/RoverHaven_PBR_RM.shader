@@ -11,7 +11,7 @@
 // 内部逻辑：
 //   Occlusion  = ORM.R
 //   Smoothness = 1 - ORM.G
-//   Metallic   = ORM.B
+//   Metallic   = ORM.B * _MetallicScale
 //   Normal     = UnpackScaleNormal(NormalMap, _BumpScale)
 //   Albedo     = BaseColor * _Tint
 //
@@ -26,6 +26,7 @@ Shader "RoverHaven/PBR_RM"
         _BumpMap ("Normal Map", 2D) = "bump" {}
         _BumpScale ("Normal Strength", Range(0, 2)) = 1.0
         _RMMap ("ORM (R=AO, G=Roughness, B=Metallic)", 2D) = "white" {}
+        _MetallicScale ("Metallic Scale (0 for wood/leaves/cloth)", Range(0, 1)) = 1.0
     }
 
     SubShader
@@ -35,6 +36,7 @@ Shader "RoverHaven/PBR_RM"
 
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows
+        #pragma multi_compile_instancing
         #pragma target 3.0
 
         #include "UnityStandardUtils.cginc"
@@ -44,6 +46,7 @@ Shader "RoverHaven/PBR_RM"
         sampler2D _RMMap;
         fixed4 _Tint;
         half _BumpScale;
+        half _MetallicScale;
 
         struct Input
         {
@@ -58,11 +61,11 @@ Shader "RoverHaven/PBR_RM"
 
             o.Normal = UnpackScaleNormal(tex2D(_BumpMap, IN.uv_BaseMap), _BumpScale);
 
-            // ORM 拆通道：R → 遮蔽；G → 1-G → 光滑度；B → 金属度
+            // ORM 拆通道：R → 遮蔽；G → 1-G → 光滑度；B → 金属度（可整体缩放修正）
             fixed3 orm = tex2D(_RMMap, IN.uv_BaseMap).rgb;
             o.Occlusion = orm.r;
             o.Smoothness = 1.0 - orm.g;
-            o.Metallic = orm.b;
+            o.Metallic = orm.b * _MetallicScale;
         }
         ENDCG
     }

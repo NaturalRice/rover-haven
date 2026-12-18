@@ -62,7 +62,10 @@ namespace RoverHaven
                     distance = Mathf.Clamp(distance * (1f - input.ZoomDelta * cfg.zoomFactorPerPixel), cfg.cameraMinDistance, cfg.cameraMaxDistance);
             }
 
-            Vector3 lookPoint = target.position + Vector3.up * cfg.cameraLookHeight;
+            // 低仰角（抬头）时抬高视线焦点：
+            // 车贴地时相机无法钻到地下，只压低只会"拍平"，必须把注视点抬向天空才能看到天。
+            float lift = Mathf.Max(0f, -pitch) * 0.7f;
+            Vector3 lookPoint = target.position + Vector3.up * (cfg.cameraLookHeight + lift);
             Vector3 dirToCam = Quaternion.Euler(pitch, Yaw, 0f) * Vector3.back;
             Vector3 desired = lookPoint + dirToCam * distance;
 

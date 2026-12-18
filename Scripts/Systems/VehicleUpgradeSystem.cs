@@ -115,6 +115,10 @@ namespace RoverHaven
                 case 4:   // 生活舱：饥渴消耗降低
                     stats2.survivalBonusPct = Mathf.Min(cfg.cabinSurvivalCap, stats2.survivalBonusPct + cfg.cabinSurvivalPerLevel);
                     break;
+                case 5:   // 车灯：照射距离与光照强度
+                    stats2.bonusHeadlightRange += cfg.headlightRangePerLevel;
+                    stats2.bonusHeadlightIntensity += cfg.headlightIntensityPerLevel;
+                    break;
             }
             return true;
         }

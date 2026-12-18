@@ -20,6 +20,8 @@ MonoBehaviour:
   weaponRangePerLevel: 1.5
   cabinSurvivalPerLevel: 0.08
   cabinSurvivalCap: 0.4
+  headlightRangePerLevel: 4
+  headlightIntensityPerLevel: 0.8
   parts:
   - effectDescription: "\u8F66\u4F53\u8840\u91CF\u4E0A\u9650+40"
     costA:
@@ -55,4 +57,11 @@ MonoBehaviour:
       amount: 8
     costB:
       type: 7
+      amount: 1
+  - effectDescription: "\u706F\u5149\u5C04\u7A0B+4 \u5F3A\u5EA6+0.8"
+    costA:
+      type: 3
+      amount: 3
+    costB:
+      type: 6
       amount: 1

@@ -42,6 +42,7 @@ namespace RoverHaven
         static readonly Color NightFog = new Color(0.05f, 0.06f, 0.09f);
         static readonly Color SunNoonColor = new Color(1f, 0.97f, 0.92f);
         static readonly Color SunDawnColor = new Color(1f, 0.72f, 0.5f);
+        const float NightReflectionIntensity = 0.05f;   // 夜间环境反射强度（白天为 1）
 
         void Awake()
         {
@@ -97,6 +98,9 @@ namespace RoverHaven
             RenderSettings.ambientLight = Color.Lerp(NightAmbient, DayAmbient, daylight);
             RenderSettings.fogColor = Color.Lerp(NightFog, DayFog, daylight);
             RenderSettings.fogDensity = Mathf.Lerp(0.0036f, 0.0012f, daylight);
+            // 环境反射强度随昼夜因子收放：程序化天空盒的地面半球颜色恒定偏亮，其生成的默认反射探针
+            // 夜里依然明亮，会让地形等较光滑的表面在夜晚出现"反光发亮"。夜间压到 0.05，白天保持 1。
+            RenderSettings.reflectionIntensity = Mathf.Lerp(NightReflectionIntensity, 1f, daylight);
         }
 
         void Save()

@@ -215,5 +215,18 @@ namespace RoverHaven
         public float joystickKnobSize = 96f;
         [Range(0f, 1f)] public float joystickBaseAlpha = 0.13f;
         [Range(0f, 1f)] public float joystickKnobAlpha = 0.30f;
+
+        [Header("资源增减飘字（ShowResourceTip）")]
+        [Tooltip("获得资源文字颜色（delta > 0）")] public Color resourceTipGainColor = new Color(0.45f, 0.92f, 0.45f);
+        [Tooltip("消耗资源文字颜色（delta < 0）")] public Color resourceTipLoseColor = new Color(1f, 0.40f, 0.34f);
+        [Tooltip("飘字字号（TextMeshPro 字号）")] public float resourceTipFontSize = 34f;
+        [Tooltip("飘字总存活时长（秒，不受 timeScale 影响）")] public float resourceTipLifetime = 2f;
+        [Tooltip("淡入时长（秒）")] public float resourceTipFadeIn = 0.15f;
+        [Tooltip("淡出时长（秒）")] public float resourceTipFadeOut = 0.45f;
+        [Tooltip("存活期间向上飘动的距离（画布像素）")] public float resourceTipRise = 20f;
+        [Tooltip("出现位置相对指针位置向上的偏移（画布像素）")] public float resourceTipOffsetY = 46f;
+        [Tooltip("多条飘字竖向错开的行距（画布像素）")] public float resourceTipLineHeight = 56f;
+        [Tooltip("同一竖列的判定宽度（画布像素）：水平距离小于该值才上下错开")] public float resourceTipStackWidth = 260f;
+        [Tooltip("飘字画布排序值（HUDCanvas=100，飘字在其上）")] public int resourceTipSortingOrder = 200;
     }
 }

@@ -516,6 +516,63 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9c25de1f86a0eaa4d9cd9f6b10709525, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  treeHighModel: {fileID: 919132149155446097, guid: 6d9a00f379fab38498fc39cf3ef3820d, type: 3}
+  treeLowModel: {fileID: 919132149155446097, guid: ccb0edec6bba7a84794fa1bcc48c7989, type: 3}
+  treeStumpMat: {fileID: 2100000, guid: fd0fd368cfb9e4742bbe957f469701eb, type: 2}
+  treeTrunkMat: {fileID: 2100000, guid: 835c7bf692128f44f816862f456be824, type: 2}
+  treeCanopyMat: {fileID: 2100000, guid: 4ac0a41120db6214aab014aa87cd360e, type: 2}
+  rockSet:
+    name: rock
+    highModels:
+    - {fileID: 919132149155446097, guid: 985640d0060573845bcda336c21b9124, type: 3}
+    - {fileID: 919132149155446097, guid: c1c77cce5de0f5e40907e3482b71d9e9, type: 3}
+    - {fileID: 919132149155446097, guid: dbd94c075b9b82140b2e9ad07f551b19, type: 3}
+    lowModels:
+    - {fileID: 919132149155446097, guid: 9e277d156da7eb94da4522f99df90f25, type: 3}
+    - {fileID: 919132149155446097, guid: 9859196a20cb63c4ba9e6734048f9aba, type: 3}
+    - {fileID: 919132149155446097, guid: d656ae5d6f59d8d44b9b345d87e8b74e, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 7a26692b16d082a4199fae8df7c1d574, type: 2}
+    - {fileID: 2100000, guid: 54335f60d39036c4a89f54f1dda313b1, type: 2}
+    - {fileID: 2100000, guid: 1023e03a06bbd3d4cbd880baa4e96fdc, type: 2}
+  buildingSet:
+    name: building
+    highModels:
+    - {fileID: 919132149155446097, guid: bc8a545cc8231124bb231ceee088efce, type: 3}
+    - {fileID: 919132149155446097, guid: 7c7c08ab298854d4bac4796b93f63277, type: 3}
+    - {fileID: 919132149155446097, guid: 8711726f05e3c9540a2189f0d8cac91b, type: 3}
+    lowModels:
+    - {fileID: 919132149155446097, guid: ce6c200de4734fc4586c9d43df487e11, type: 3}
+    - {fileID: 919132149155446097, guid: 5e0c078379ccd7742b514d759a9ab991, type: 3}
+    - {fileID: 919132149155446097, guid: 8d9cbd295abfa7845bbd525539e00885, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 063f47db47eba7d4cb1f21fbfaf3e16f, type: 2}
+    - {fileID: 2100000, guid: 692454e4f7731c744ac360d2068dabdc, type: 2}
+    - {fileID: 2100000, guid: 88e6d213b27232142bdc4eddf21cc2c4, type: 2}
+  fuelBarrelSet:
+    name: fuel_barrel
+    highModels:
+    - {fileID: 919132149155446097, guid: a6d3165940d90844ebba33e35e1552be, type: 3}
+    lowModels:
+    - {fileID: 919132149155446097, guid: 46458cbab338ed341852be8bf1a94bf3, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 1da78cd83431d824b864ead59a444165, type: 2}
+  berryBushSet:
+    name: berry_bush
+    highModels:
+    - {fileID: 919132149155446097, guid: 1cef8917a933db946987bb1b9b67ee1c, type: 3}
+    lowModels:
+    - {fileID: 919132149155446097, guid: 32218c8af1d570545bee8ca498235fba, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 8294da5371ecdc54aaa0b526c153b319, type: 2}
+  medCrateSet:
+    name: med_crate
+    highModels:
+    - {fileID: 919132149155446097, guid: 462d86800e6c2a944a7b6558f5282ee3, type: 3}
+    lowModels:
+    - {fileID: 919132149155446097, guid: fae654ae480ca1a49a668a453342360a, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 6ee7876a2346f4f47baa750e072ac753, type: 2}
 --- !u!4 &214178943
 Transform:
   m_ObjectHideFlags: 0
@@ -2135,6 +2192,40 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf7f64a5e2857b94e9a10dee0dc39094, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  playerModel: {fileID: 919132149155446097, guid: e1d45b2ee06d0e4419c50ad4f4517c5c, type: 3}
+  playerLowModel: {fileID: 919132149155446097, guid: 3386aa8be1279ea4c8e86982c099629d, type: 3}
+  playerMaterials:
+  - node: Body
+    material: {fileID: 2100000, guid: ba9d042214cf11c47b1fcfaa40025aae, type: 2}
+  - node: Head
+    material: {fileID: 2100000, guid: 4db2616df9938374f842f70253f1f26d, type: 2}
+  - node: Backpack
+    material: {fileID: 2100000, guid: b78e818c13eb53c4e90f64c6b35040a7, type: 2}
+  - node: ArmL_Upper
+    material: {fileID: 2100000, guid: 7923fae3da016dd46abb7c8667f32812, type: 2}
+  - node: ArmL_Lower
+    material: {fileID: 2100000, guid: f4b49f8e6eb87d34e92d00aaa88d2f79, type: 2}
+  - node: ArmL_Hand
+    material: {fileID: 2100000, guid: 609dbf1fb413cce449edbca596db1d31, type: 2}
+  - node: ArmR_Upper
+    material: {fileID: 2100000, guid: 6977973e97cc9724a85d0ea80c06b97c, type: 2}
+  - node: ArmR_Lower
+    material: {fileID: 2100000, guid: bbe0941c05ad26f4c8eb212ae3d21509, type: 2}
+  - node: ArmR_Hand
+    material: {fileID: 2100000, guid: ad15e04f63a32a241aec8a114a946468, type: 2}
+  - node: LegL_Upper
+    material: {fileID: 2100000, guid: 76cfe6bc9e5a41e4f9cfd4d6d37678e3, type: 2}
+  - node: LegL_Lower
+    material: {fileID: 2100000, guid: 7e94b83a641468b47a7b61b059aee7d5, type: 2}
+  - node: LegL_Foot
+    material: {fileID: 2100000, guid: 91b91ea52a254574cabd97a5bd30ff30, type: 2}
+  - node: LegR_Upper
+    material: {fileID: 2100000, guid: ac31520a8702fc64c9ff1642e54c1aa5, type: 2}
+  - node: LegR_Lower
+    material: {fileID: 2100000, guid: fe2a97e05e2bd60429cdd3899b422f80, type: 2}
+  - node: LegR_Foot
+    material: {fileID: 2100000, guid: c5c76b91d01d7c9458be29f25c56f54c, type: 2}
+  debugForceLowModel: 0
 --- !u!114 &1565292103
 MonoBehaviour:
   m_ObjectHideFlags: 0

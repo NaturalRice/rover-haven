@@ -87,13 +87,15 @@ namespace RoverHaven
             Quaternion parentWorld = InVehicle(h, vehicle);
             spot.transform.localRotation = Quaternion.Inverse(parentWorld) * Quaternion.Euler(6f, 0f, 0f);
 
+            var cfg = GameConfig.Vehicle;
             var l = spot.AddComponent<Light>();
             l.type = LightType.Spot;
-            l.range = 36f;
-            l.spotAngle = 42f;
-            l.intensity = 3.2f;
-            l.color = new Color(1f, 0.95f, 0.82f);
+            l.range = cfg.headlightRange;
+            l.spotAngle = cfg.headlightSpotAngle;
+            l.intensity = cfg.headlightIntensity;
+            l.color = cfg.headlightColor;
             l.shadows = LightShadows.None;
+            l.enabled = false;   // 默认关闭，由玩家在车辆详情面板手动开关
         }
     }
 }

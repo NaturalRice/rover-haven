@@ -20,9 +20,19 @@ namespace RoverHaven
         public bool hideWhenDepleted = true;  // 树/丛/桶采尽后隐藏；岩石/建筑保留但不再产出直到刷新
         public float extraGatherRange = 0f;  // 大型障碍（如废墟建筑）需在障碍半径外仍可采集
 
+        [Header("分段视觉（可选，如树：树冠/树干/树墩）")]
+        [Tooltip("首次采集后隐藏（如树冠）")] public GameObject canopyVisual;
+        [Tooltip("采尽后隐藏（如树干），其下的树墩保留")] public GameObject trunkVisual;
+
+        /// <summary>对应碰撞障碍句柄：采尽且视觉消失时自动禁用，避免"看不见还挡路"。</summary>
+        [HideInInspector] public WorldObstacles.Obstacle obstacle;
+
         int initialAmount = 8;
         float respawnTimerHours;
         bool visualsHidden;
+
+        /// <summary>是否使用分段视觉（树）。分段时空采切到树干隐藏、树墩保留。</summary>
+        bool Staged => canopyVisual != null || trunkVisual != null;
 
         public bool Available => amount > 0;
 
@@ -103,15 +113,65 @@ namespace RoverHaven
                 respawnTimerHours = 0f;
                 if (hideWhenDepleted) SetVisualsHidden(true);
             }
+            else
+            {
+                ApplyStages();   // 还有剩余：第一次采集后砍掉树冠
+            }
             return got;
         }
 
         void SetVisualsHidden(bool hidden)
         {
             visualsHidden = hidden;
+
+            if (Staged)
+            {
+                // 分段视觉（树）：不整体隐藏，按阶段处理，树墩保留
+                ApplyStages();
+                return;
+            }
+
             var renderers = GetComponentsInChildren<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
                 renderers[i].enabled = !hidden;
+
+            // 视觉消失后同步关闭碰撞，避免"看不见仍挡路"
+            RefreshObstacle();
+        }
+
+        /// <summary>采尽后是否仍保留实体碰撞（岩石/建筑保留外观 → 保留碰撞）。</summary>
+        bool SolidByAmount => Staged ? amount > 0 : (amount > 0 || !hideWhenDepleted);
+
+        /// <summary>按当前状态刷新碰撞开关（采尽 / 被距离剔除时关闭）。</summary>
+        void RefreshObstacle()
+        {
+            if (obstacle != null) obstacle.Enabled = gameObject.activeSelf && SolidByAmount;
+        }
+
+        /// <summary>距离剔除：远处整体隐藏（同时关闭碰撞，避免隐形墙）。</summary>
+        public void SetCulled(bool culled)
+        {
+            if (gameObject.activeSelf == !culled) return;
+            gameObject.SetActive(!culled);
+            RefreshObstacle();
+        }
+
+        /// <summary>创建后调用一次：按初始数量刷新分段视觉（树默认满量显示树冠）。</summary>
+        public void ApplyInitialStages()
+        {
+            if (Staged) ApplyStages();
+        }
+
+        /// <summary>按剩余量刷新分段视觉：满量显示树冠，非满量砍掉树冠，采尽砍掉树干；同步碰撞开关。</summary>
+        void ApplyStages()
+        {
+            bool depleted = amount <= 0;
+
+            if (canopyVisual != null) canopyVisual.SetActive(!depleted && amount >= initialAmount);
+            if (trunkVisual != null) trunkVisual.SetActive(!depleted);
+
+            // 树被采光后只剩矮树墩，不再阻挡通行（但仍需考虑是否被距离剔除）
+            RefreshObstacle();
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace RoverHaven
@@ -11,6 +12,17 @@ namespace RoverHaven
     public class PlayerModeController : MonoBehaviour
     {
         public static PlayerModeController Instance { get; private set; }
+
+        [Header("玩家角色美术（15 段拆分，下车时生成）")]
+        [Tooltip("PC 高模")]
+        public GameObject playerModel;
+        [Tooltip("WebGL 低模（为空时回退高模）")]
+        public GameObject playerLowModel;
+        public List<MonsterPartMaterial> playerMaterials = new List<MonsterPartMaterial>();
+
+        [Header("测试")]
+        [Tooltip("仅测试用：强制使用低模（验证 WebGL 路径），发布前须置 false")]
+        public bool debugForceLowModel;
 
         public bool OnFoot { get; private set; }
         public GameObject AvatarObject { get; private set; }
@@ -151,8 +163,16 @@ namespace RoverHaven
 
         void BuildAvatar()
         {
+            // 高低模按平台切换（SPEC 1.3/5.5），低模缺失时回退高模
+            bool useLow = AssetQuality.LowPoly || debugForceLowModel;
+            var model = useLow && playerLowModel != null ? playerLowModel : playerModel;
+
             AvatarObject = new GameObject("PlayerAvatar");
-            AvatarObject.AddComponent<PlayerAvatar>();
+            // 先关掉再注入模型，确保 Awake（构建视觉）时字段已就绪
+            AvatarObject.SetActive(false);
+            var avatar = AvatarObject.AddComponent<PlayerAvatar>();
+            avatar.Configure(model, playerMaterials);
+            AvatarObject.SetActive(true);
         }
     }
 }

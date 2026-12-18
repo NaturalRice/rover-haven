@@ -21,7 +21,9 @@ namespace RoverHaven
         public float cameraMaxDistance = 52f;
         [Tooltip("默认仰角：相机相对目标的抬升角度，越大越俯视")]
         public float cameraDefaultPitch = 56f;
-        public float cameraPitchMin = 28f;
+        [Tooltip("最低仰角（负值=相机降到目标以下、抬头看天）")]
+        public float cameraPitchMin = -25f;
+        [Tooltip("最高仰角（越大越俯视）")]
         public float cameraPitchMax = 72f;
         public float cameraFollowSpeed = 9f;
         [Tooltip("每像素拖动对应的环绕角度")] public float orbitDegreesPerPixel = 0.22f;
@@ -34,6 +36,11 @@ namespace RoverHaven
         [Tooltip("Q/E 键盘环绕速度（度/秒）")] public float keyboardOrbitDegPerSec = 45f;
         [Tooltip("虚拟摇杆可拖出半径（像素）")] public float joystickRadius = 110f;
         [Tooltip("虚拟摇杆死区")] public float joystickDeadZone = 0.14f;
+
+        [Header("性能")]
+        [Tooltip("装饰物（树木）距离剔除：超出该距离自动隐藏并关闭碰撞；0=关闭剔除")]
+        public float decorCullDistance = 180f;
+        [Tooltip("剔除检查间隔（秒）")] public float decorCullInterval = 0.5f;
 
         [Header("音频")]
         [Tooltip("音效总音量")] [Range(0f, 1f)] public float sfxVolume = 0.8f;

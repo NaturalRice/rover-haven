@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace RoverHaven
@@ -16,6 +17,25 @@ namespace RoverHaven
         public bool IsReady { get; private set; }
         public float WaterLevelY => waterLevel;
         public int WorldSize => worldSize;
+
+        [Header("美术：树木（三段：树墩/树干/树冠）")]
+        public GameObject treeHighModel;
+        public GameObject treeLowModel;
+        public Material treeStumpMat;
+        public Material treeTrunkMat;
+        public Material treeCanopyMat;
+
+        [Header("美术：岩石 / 废墟建筑（多变体，随机选一）")]
+        public ModelVariantSet rockSet = new ModelVariantSet();
+        public ModelVariantSet buildingSet = new ModelVariantSet();
+
+        [Header("美术：道具（单变体）")]
+        public ModelVariantSet fuelBarrelSet = new ModelVariantSet();
+        public ModelVariantSet berryBushSet = new ModelVariantSet();
+        public ModelVariantSet medCrateSet = new ModelVariantSet();
+
+        /// <summary>装饰物距离剔除器（首次生成树木时创建）。</summary>
+        DecorCuller decorCuller;
 
         // 配置便捷读取（沿用原字段名）：尺寸/密度见 Resources/Configs/WorldGenConfig
         int worldSize => GameConfig.World.worldSize;
@@ -55,15 +75,63 @@ namespace RoverHaven
             offDetail = RandomOffset();
 
             WorldObstacles.Clear();
+            cityFootprints.Clear();
 
             BuildHeightmap();
             BuildAlphamap();
             BuildWater();
             ScatterDecor();
             BuildCity();
+            PaintCityConcrete();   // 按实际建筑位置铺水泥地（噪声蒙版不足以覆盖兜底建城）
             ScatterProps();
 
             IsReady = true;
+        }
+
+        /// <summary>已放置建筑的占地（x, z, 半径），供水泥地铺装使用。</summary>
+        readonly List<Vector3> cityFootprints = new List<Vector3>();
+
+        /// <summary>在废墟建筑周边把地形混权重改为水泥地（边缘平滑淡出）。</summary>
+        void PaintCityConcrete()
+        {
+            if (cityFootprints.Count == 0 || data == null) return;
+            int res = data.alphamapResolution;
+            var maps = data.GetAlphamaps(0, 0, res, res);
+            int layers = data.alphamapLayers;
+            if (layers < 6) return;
+
+            foreach (var fp in cityFootprints)
+            {
+                float radius = Mathf.Max(4f, fp.z);
+                int cx = Mathf.RoundToInt(fp.x / worldSize * (res - 1));
+                int cz = Mathf.RoundToInt(fp.y / worldSize * (res - 1));
+                int r = Mathf.Max(1, Mathf.CeilToInt(radius / worldSize * (res - 1)));
+
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    int z = cz + dz;
+                    if (z < 0 || z >= res) continue;
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        int x = cx + dx;
+                        if (x < 0 || x >= res) continue;
+                        float d = Mathf.Sqrt(dx * dx + dz * dz) / r;
+                        if (d > 1f) continue;
+                        float w = Smooth01((1f - d) / 0.4f);
+                        if (w <= 0f) continue;
+
+                        float others = 0f;
+                        for (int i = 0; i < 5; i++) others += maps[z, x, i];
+                        if (others > 0.0001f)
+                        {
+                            float scale = (1f - w) / others;
+                            for (int i = 0; i < 5; i++) maps[z, x, i] *= scale;
+                        }
+                        maps[z, x, 5] = w;
+                    }
+                }
+            }
+            data.SetAlphamaps(0, 0, maps);
         }
 
         Vector2 RandomOffset()
@@ -155,23 +223,27 @@ namespace RoverHaven
         {
             var cfg = GameConfig.World;
             int res = cfg.alphamapResolution;
-            Texture2D grass = MakeSplatTexture(GrassColor, Grass2Color, 1);
-            Texture2D sand = MakeSplatTexture(SandColor, SandColor * 0.92f, 2);
-            Texture2D rock = MakeSplatTexture(RockColor, RockColor * 0.9f, 3);
-            Texture2D snow = MakeSplatTexture(SnowColor, SnowColor * 0.96f, 4);
-            Texture2D dirt = MakeSplatTexture(DirtColor, DirtColor * 0.9f, 5);
 
-            var layers = new TerrainLayer[5];
+            // 地形层优先用美术 PBR 资产（Resources/TerrainLayers，含 albedo/normal/mask）；
+            // 缺失时回退程序化纯色层，保证永远可运行。
+            // 注意：Unity 地形不使用普通材质，必须用 TerrainLayer。
+            string[] names = { "grass", "desert", "rock", "snow", "dirt", "concrete" };
+            float[] tiles = { 21f, 26f, 19f, 30f, 23f, 14f };
+            Color[] fa = { GrassColor, SandColor, RockColor, SnowColor, DirtColor, new Color(0.45f, 0.45f, 0.46f) };
+            Color[] fb = { Grass2Color, SandColor * 0.92f, RockColor * 0.9f, SnowColor * 0.96f, DirtColor * 0.9f, new Color(0.40f, 0.40f, 0.41f) };
+            var layers = new TerrainLayer[6];
             for (int i = 0; i < layers.Length; i++)
-                layers[i] = new TerrainLayer();
-            layers[0].diffuseTexture = grass; layers[0].tileSize = new Vector2(21f, 21f);
-            layers[1].diffuseTexture = sand; layers[1].tileSize = new Vector2(26f, 26f);
-            layers[2].diffuseTexture = rock; layers[2].tileSize = new Vector2(19f, 19f);
-            layers[3].diffuseTexture = snow; layers[3].tileSize = new Vector2(30f, 30f);
-            layers[4].diffuseTexture = dirt; layers[4].tileSize = new Vector2(23f, 23f);
+            {
+                var art = Resources.Load<TerrainLayer>("TerrainLayers/layer_terrain_" + names[i]);
+                if (art != null) { layers[i] = art; continue; }
+                var l = new TerrainLayer();
+                l.diffuseTexture = MakeSplatTexture(fa[i], fb[i], i + 1);
+                l.tileSize = new Vector2(tiles[i], tiles[i]);
+                layers[i] = l;
+            }
             data.terrainLayers = layers;
 
-            float[,,] alphas = new float[res, res, 5];
+            float[,,] alphas = new float[res, res, 6];
             for (int z = 0; z < res; z++)
             {
                 float nz = z / (float)(res - 1);
@@ -182,19 +254,26 @@ namespace RoverHaven
                     float moist = Fbm01(nx * 2.8f, nz * 2.8f, offMoist, 3);
                     float temp = Fbm01(nx * 1.9f, nz * 1.9f, offTemp, 3);
 
+                    // 废墟城市水泥地：与 BuildCity 使用同一城市噪声场，地面铺装与建筑分布一致
+                    float city = Fbm01(nx * 1.3f, nz * 1.3f, offCity, 3);
+                    float wConcrete = Smooth01((city - 0.66f) / 0.08f)
+                        * Smooth01((34f - h) / 6f)
+                        * Smooth01((h - (cfg.waterLevel + 3f)) / 3f);
+
                     // 沙漠：干且热
                     float wDesert = Smooth01((0.40f - moist) / 0.10f) * Smooth01((temp - 0.42f) / 0.12f);
                     // 寒地雪原 / 高海拔雪顶
                     float wSnow = Mathf.Max(Smooth01((0.34f - temp) / 0.10f), Smooth01((h - 58f) / 10f));
+                    wConcrete *= 1f - wSnow;
                     // 山地岩壁
-                    float wRock = Smooth01((h - 40f) / 12f) * (1f - wSnow);
+                    float wRock = Smooth01((h - 40f) / 12f) * (1f - wSnow) * (1f - wConcrete);
                     // 岸滩沙
-                    float wShore = Smooth01((GameConfig.World.waterLevel + 2.4f - h) / 1.7f) * (1f - wSnow);
+                    float wShore = Smooth01((cfg.waterLevel + 2.4f - h) / 1.7f) * (1f - wSnow) * (1f - wConcrete);
                     // 草原裸土斑
                     float wDirt = Smooth01((Fbm01(nx * 9f, nz * 9f, offDetail, 2) - 0.60f) / 0.14f)
-                        * (1f - wDesert) * (1f - wSnow) * (1f - wRock);
+                        * (1f - wDesert) * (1f - wSnow) * (1f - wRock) * (1f - wConcrete);
 
-                    float wGrass = 1f - wDesert - wSnow - wRock - wShore - wDirt;
+                    float wGrass = 1f - wDesert - wSnow - wRock - wShore - wDirt - wConcrete;
                     if (wGrass < 0f) wGrass = 0f;
 
                     alphas[z, x, 0] = wGrass;
@@ -202,6 +281,7 @@ namespace RoverHaven
                     alphas[z, x, 2] = wRock;
                     alphas[z, x, 3] = wSnow;
                     alphas[z, x, 4] = wDirt;
+                    alphas[z, x, 5] = wConcrete;
                 }
             }
             data.SetAlphamaps(0, 0, alphas);
@@ -297,7 +377,9 @@ namespace RoverHaven
                 }
             }
 
-            StaticBatchingUtility.Combine(decorRoot);
+            // 注意：decorRoot（树木/岩石）不做 StaticBatchingUtility.Combine——
+            // 真实树木模型会被烘成数万面的巨型合并网格，内存暴涨；
+            // 改为依赖 视锥剔除 + DecorCuller 距离剔除 + 材质 GPU Instancing。
         }
 
         /// <summary>湿度/温度判定：是否为沙漠区（供怪物生成等系统查询）。</summary>
@@ -320,12 +402,58 @@ namespace RoverHaven
         void SpawnTree(Vector3 p, float h, Transform parent, Material trunkMat, Material canopyMat)
         {
             float scale = 0.8f + (float)rng.NextDouble() * 0.9f;
+            var def = GameConfig.World.GetNodeDef(ResourceType.Wood);
+            int amt = def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1));
+            float yaw = (float)rng.NextDouble() * 360f;
 
+            // 优先使用美术树木模型（Canopy / Trunk / Stump 三节点），支持分段破坏
+            var model = (AssetQuality.LowPoly && treeLowModel != null) ? treeLowModel : treeHighModel;
+            if (model != null)
+            {
+                // 用容器承载位置/朝向/缩放：模型实例必须保留自身根旋转（FBX 的轴向转换），
+                // 直接改模型根的 localRotation 会让树躺倒。
+                var container = new GameObject("Tree");
+                container.transform.SetParent(parent, false);
+                container.transform.localPosition = new Vector3(p.x, h, p.z);
+                container.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                container.transform.localScale = Vector3.one * scale;
+
+                var tree = Instantiate(model, container.transform);
+                tree.name = "Model";
+                tree.transform.localPosition = Vector3.zero;
+                tree.transform.localScale = Vector3.one;   // 保留 FBX 根旋转
+
+                AssignPartMaterial(tree.transform, "Stump", treeStumpMat);
+                AssignPartMaterial(tree.transform, "Trunk", treeTrunkMat);
+                AssignPartMaterial(tree.transform, "Canopy", treeCanopyMat);
+
+                var obstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.45f * scale);
+
+                var node = container.AddComponent<ResourceNode>();
+                node.Init(ResourceType.Wood, amt, def.respawnGameHours, true);
+                var canopyT = FindDeep(tree.transform, "Canopy");
+                var trunkT = FindDeep(tree.transform, "Trunk");
+                node.canopyVisual = canopyT != null ? canopyT.gameObject : null;
+                node.trunkVisual = trunkT != null ? trunkT.gameObject : null;
+                node.obstacle = obstacle;
+                node.ApplyInitialStages();
+
+                // 距离剔除注册（远处隐藏，降低绘制开销）
+                if (decorCuller == null)
+                {
+                    decorCuller = gameObject.GetComponent<DecorCuller>();
+                    if (decorCuller == null) decorCuller = gameObject.AddComponent<DecorCuller>();
+                }
+                decorCuller.Register(container, node);
+                return;
+            }
+
+            // ---- 灰盒回退 ----
             var trunk = GameObject.CreatePrimitive(PrimitiveType.Cube);
             trunk.name = "Tree";
             trunk.transform.SetParent(parent, false);
             trunk.transform.localPosition = new Vector3(p.x, h + 1.5f * scale, p.z);
-            trunk.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+            trunk.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
             trunk.transform.localScale = new Vector3(0.55f * scale, 3f * scale, 0.55f * scale);
             trunk.GetComponent<MeshRenderer>().sharedMaterial = trunkMat;
             trunk.isStatic = true;
@@ -341,34 +469,139 @@ namespace RoverHaven
             canopy.isStatic = true;
             Object.Destroy(canopy.GetComponent<Collider>());
 
-            WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.7f * scale);
+            var grayObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.7f * scale);
 
             // 资源节点：木材
-            var node = trunk.AddComponent<ResourceNode>();
-            var def = GameConfig.World.GetNodeDef(ResourceType.Wood);
-            node.Init(ResourceType.Wood, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
+            var grayNode = trunk.AddComponent<ResourceNode>();
+            grayNode.Init(ResourceType.Wood, amt, def.respawnGameHours, def.hideWhenDepleted);
+            grayNode.obstacle = grayObstacle;
+        }
+
+        /// <summary>给模型子节点指定材质（按契约名找 MeshRenderer）。</summary>
+        static void AssignPartMaterial(Transform root, string nodeName, Material mat)
+        {
+            if (mat == null) return;
+            var t = FindDeep(root, nodeName);
+            if (t == null) return;
+            var r = t.GetComponentInChildren<MeshRenderer>();
+            if (r == null) return;
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+            r.sharedMaterials = mats;
+            // 树木为静态装饰：标记静态以便合批
+            t.gameObject.isStatic = true;
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                var r = FindDeep(t.GetChild(i), name);
+                if (r != null) return r;
+            }
+            return null;
+        }
+
+        DecorCuller EnsureCuller()
+        {
+            if (decorCuller == null)
+            {
+                decorCuller = gameObject.GetComponent<DecorCuller>();
+                if (decorCuller == null) decorCuller = gameObject.AddComponent<DecorCuller>();
+            }
+            return decorCuller;
+        }
+
+        /// <summary>
+        /// 从变体集合随机实例化一个模型（容器承载位置/朝向/缩放，模型保留自身根旋转）。
+        /// 返回容器（失败返回 null）；radius 为模型占地半径（米，已含缩放）。
+        /// </summary>
+        GameObject SpawnVariantModel(ModelVariantSet set, Vector3 pos, float yaw, float scale, Transform parent, string objName, out float radius)
+        {
+            radius = 0.5f;
+            if (set == null || !set.HasModels) return null;
+
+            int idx = set.Count == 1 ? 0 : rng.Next(0, set.Count);
+            var low = (set.lowModels != null && idx < set.lowModels.Length) ? set.lowModels[idx] : null;
+            var model = (AssetQuality.LowPoly && low != null) ? low : set.highModels[idx];
+            if (model == null) return null;
+
+            var container = new GameObject(objName);
+            container.transform.SetParent(parent, false);
+            container.transform.localPosition = pos;
+            container.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            container.transform.localScale = Vector3.one * scale;
+
+            var inst = Instantiate(model, container.transform);
+            inst.name = "Model";
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localScale = Vector3.one;   // 保留 FBX 根旋转
+
+            var mat = (set.materials != null && idx < set.materials.Length) ? set.materials[idx] : null;
+            if (mat != null)
+            {
+                foreach (var r in inst.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+                    r.sharedMaterials = mats;
+                }
+            }
+
+            // 用网格局部包围盒 × 缩放估算占地半径（不依赖变换刷新时机）
+            var mf = inst.GetComponentInChildren<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null)
+            {
+                var b = mf.sharedMesh.bounds;
+                radius = Mathf.Max(b.size.x, b.size.z) * 0.5f * scale;
+            }
+            return container;
         }
 
         void SpawnRock(Vector3 p, float h, Transform parent, Material mat)
         {
-            float scale = 0.7f + (float)rng.NextDouble() * 1.6f;
-            var rock = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            rock.name = "Rock";
-            rock.transform.SetParent(parent, false);
-            rock.transform.localPosition = new Vector3(p.x, h + scale * 0.35f, p.z);
-            rock.transform.localRotation = Quaternion.Euler(
-                (float)rng.NextDouble() * 25f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 25f);
-            rock.transform.localScale = new Vector3(scale, scale * 0.8f, scale);
-            rock.GetComponent<MeshRenderer>().sharedMaterial = mat;
-            rock.isStatic = true;
-            Object.Destroy(rock.GetComponent<Collider>());
-
-            WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.75f * scale);
-
-            // 资源节点：石材（岩石本体保留，采尽后等待刷新）
-            var node = rock.AddComponent<ResourceNode>();
             var def = GameConfig.World.GetNodeDef(ResourceType.Stone);
-            node.Init(ResourceType.Stone, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
+            int amt = def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1));
+
+            // 优先使用美术模型（3 变体随机选一）
+            if (rockSet != null && rockSet.HasModels)
+            {
+                float mscale = 0.85f + (float)rng.NextDouble() * 0.4f;
+                float yaw = (float)rng.NextDouble() * 360f;
+                var rockGo = SpawnVariantModel(rockSet, new Vector3(p.x, h, p.z), yaw, mscale, parent, "Rock", out float radius);
+                if (rockGo != null)
+                {
+                    var rockObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), radius * 0.9f);
+                    // 资源节点：石材（岩石本体保留，采尽后等待刷新）
+                    var node = rockGo.AddComponent<ResourceNode>();
+                    node.Init(ResourceType.Stone, amt, def.respawnGameHours, def.hideWhenDepleted);
+                    node.obstacle = rockObstacle;
+                    EnsureCuller().Register(rockGo, node);
+                    return;
+                }
+            }
+
+            // ---- 灰盒回退 ----
+            {
+                float scale = 0.7f + (float)rng.NextDouble() * 1.6f;
+                var rock = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                rock.name = "Rock";
+                rock.transform.SetParent(parent, false);
+                rock.transform.localPosition = new Vector3(p.x, h + scale * 0.35f, p.z);
+                rock.transform.localRotation = Quaternion.Euler(
+                    (float)rng.NextDouble() * 25f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 25f);
+                rock.transform.localScale = new Vector3(scale, scale * 0.8f, scale);
+                rock.GetComponent<MeshRenderer>().sharedMaterial = mat;
+                rock.isStatic = true;
+                Object.Destroy(rock.GetComponent<Collider>());
+
+                var rockObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.75f * scale);
+
+                var node = rock.AddComponent<ResourceNode>();
+                node.Init(ResourceType.Stone, amt, def.respawnGameHours, def.hideWhenDepleted);
+                node.obstacle = rockObstacle;
+            }
         }
 
         void BuildCity()
@@ -446,7 +679,8 @@ namespace RoverHaven
                 }
             }
 
-            StaticBatchingUtility.Combine(cityRoot);
+            // 注意：cityRoot 不做 StaticBatchingUtility.Combine——真实建筑模型（约2万面/栋）会被烘成巨型合并网格；
+            // 改为依赖视锥剔除 + DecorCuller 距离剔除 + 材质 GPU Instancing。
         }
 
         bool CityTerrainOk(Vector3 p, float h)
@@ -459,32 +693,58 @@ namespace RoverHaven
 
         void PlaceBuilding(Vector3 p, float h, Transform parent, Material buildingMat, Material buildingDarkMat)
         {
-            float sx = 5f + (float)rng.NextDouble() * 6f;
-            float sz = 5f + (float)rng.NextDouble() * 6f;
-            float sy = 3.5f + (float)rng.NextDouble() * 6.5f;
-            if ((float)rng.NextDouble() < 0.25f) sy *= 0.35f;   // 部分倒塌的矮楼
-
-            var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            b.name = "RuinedBuilding";
-            b.transform.SetParent(parent, false);
-            b.transform.localPosition = new Vector3(p.x, h + sy * 0.5f - 0.3f, p.z);
-            b.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-            b.transform.localScale = new Vector3(sx, sy, sz);
-            b.GetComponent<MeshRenderer>().sharedMaterial = (float)rng.NextDouble() < 0.5f ? buildingMat : buildingDarkMat;
-            b.isStatic = true;
-            Object.Destroy(b.GetComponent<Collider>());
-
-            WorldObstacles.Register(new Vector3(p.x, 0f, p.z), Mathf.Max(sx, sz) * 0.62f);
-
-            // 资源节点：废墟钢材（建筑保留，采尽后等待刷新）；采集距离按障碍半径扩展
-            var node = b.AddComponent<ResourceNode>();
             var def = GameConfig.World.GetNodeDef(ResourceType.Steel);
-            node.Init(ResourceType.Steel, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted, Mathf.Max(sx, sz) * 0.62f);
+            int amt = def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1));
 
-            // 医疗箱：部分废墟旁（放在建筑体积之外）
-            if (rng.NextDouble() < 0.3)
+            // 优先使用美术模型（3 变体随机选一）
+            if (buildingSet != null && buildingSet.HasModels)
             {
-                SpawnMedCrate(p, h, parent, sx);
+                float mscale = 0.9f + (float)rng.NextDouble() * 0.25f;
+                float yaw = (float)rng.NextDouble() * 360f;
+                var bGo = SpawnVariantModel(buildingSet, new Vector3(p.x, h, p.z), yaw, mscale, parent, "RuinedBuilding", out float radius);
+                if (bGo != null)
+                {
+                    var buildingObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), radius);
+                    // 记录占地：建筑半径 + 6m 铺水泥地
+                    cityFootprints.Add(new Vector3(p.x, p.z, radius + 6f));
+
+                    // 资源节点：废墟钢材（建筑保留，采尽后等待刷新）；采集距离按障碍半径扩展
+                    var node = bGo.AddComponent<ResourceNode>();
+                    node.Init(ResourceType.Steel, amt, def.respawnGameHours, def.hideWhenDepleted, radius);
+                    node.obstacle = buildingObstacle;
+                    EnsureCuller().Register(bGo, node);
+
+                    // 医疗箱：部分废墟旁（放在建筑体积之外）
+                    if (rng.NextDouble() < 0.3) SpawnMedCrate(p, h, parent, radius * 2f);
+                    return;
+                }
+            }
+
+            // ---- 灰盒回退 ----
+            {
+                float sx = 5f + (float)rng.NextDouble() * 6f;
+                float sz = 5f + (float)rng.NextDouble() * 6f;
+                float sy = 3.5f + (float)rng.NextDouble() * 6.5f;
+                if ((float)rng.NextDouble() < 0.25f) sy *= 0.35f;   // 部分倒塌的矮楼
+
+                var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                b.name = "RuinedBuilding";
+                b.transform.SetParent(parent, false);
+                b.transform.localPosition = new Vector3(p.x, h + sy * 0.5f - 0.3f, p.z);
+                b.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                b.transform.localScale = new Vector3(sx, sy, sz);
+                b.GetComponent<MeshRenderer>().sharedMaterial = (float)rng.NextDouble() < 0.5f ? buildingMat : buildingDarkMat;
+                b.isStatic = true;
+                Object.Destroy(b.GetComponent<Collider>());
+
+                var buildingObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), Mathf.Max(sx, sz) * 0.62f);
+                cityFootprints.Add(new Vector3(p.x, p.z, Mathf.Max(sx, sz) * 0.62f + 6f));
+
+                var node = b.AddComponent<ResourceNode>();
+                node.Init(ResourceType.Steel, amt, def.respawnGameHours, def.hideWhenDepleted, Mathf.Max(sx, sz) * 0.62f);
+                node.obstacle = buildingObstacle;
+
+                if (rng.NextDouble() < 0.3) SpawnMedCrate(p, h, parent, sx);
             }
         }
 
@@ -492,31 +752,54 @@ namespace RoverHaven
         {
             // 放在建筑外围（体积之外8米），避免被建筑节点的扩展采集距离遮蔽
             float offset = buildingHalfWidth * 0.5f + 8f;
-            var crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            crate.name = "MedCrate";
-            crate.transform.SetParent(parent, false);
-            crate.transform.localPosition = new Vector3(p.x + offset, h + 0.35f, p.z + (float)rng.NextDouble() * 8f - 4f);
-            crate.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
-            crate.transform.localScale = new Vector3(0.7f, 0.7f, 0.7f);
-            crate.GetComponent<MeshRenderer>().sharedMaterial = MakeMat(new Color(0.92f, 0.92f, 0.94f));
-            crate.isStatic = true;
-            Object.Destroy(crate.GetComponent<Collider>());
-
-            var stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            stripe.name = "MedStripe";
-            stripe.transform.SetParent(crate.transform, false);
-            stripe.transform.localPosition = new Vector3(0f, 0.02f, 0f);
-            stripe.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-            stripe.transform.localScale = new Vector3(1.02f, 0.22f, 1.02f);
-            stripe.GetComponent<MeshRenderer>().sharedMaterial = MakeMat(new Color(0.85f, 0.15f, 0.2f));
-            stripe.isStatic = true;
-            Object.Destroy(stripe.GetComponent<Collider>());
-
-            WorldObstacles.Register(new Vector3(crate.transform.position.x, 0f, crate.transform.position.z), 0.5f);
-
-            var node = crate.AddComponent<ResourceNode>();
+            Vector3 cp = new Vector3(p.x + offset, h, p.z + (float)rng.NextDouble() * 8f - 4f);
             var def = GameConfig.World.GetNodeDef(ResourceType.Medicine);
-            node.Init(ResourceType.Medicine, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
+            int amt = def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1));
+
+            // 优先使用美术模型
+            if (medCrateSet != null && medCrateSet.HasModels)
+            {
+                float yaw = (float)rng.NextDouble() * 360f;
+                var crateGo = SpawnVariantModel(medCrateSet, cp, yaw, 1f, parent, "MedCrate", out float radius);
+                if (crateGo != null)
+                {
+                    var crateObstacle = WorldObstacles.Register(new Vector3(cp.x, 0f, cp.z), radius);
+                    var node = crateGo.AddComponent<ResourceNode>();
+                    node.Init(ResourceType.Medicine, amt, def.respawnGameHours, def.hideWhenDepleted);
+                    node.obstacle = crateObstacle;
+                    EnsureCuller().Register(crateGo, node);
+                    return;
+                }
+            }
+
+            // ---- 灰盒回退 ----
+            {
+                var crate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                crate.name = "MedCrate";
+                crate.transform.SetParent(parent, false);
+                crate.transform.localPosition = cp;
+                crate.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                crate.transform.localScale = new Vector3(0.7f, 0.7f, 0.7f);
+                crate.GetComponent<MeshRenderer>().sharedMaterial = MakeMat(new Color(0.92f, 0.92f, 0.94f));
+                crate.isStatic = true;
+                Object.Destroy(crate.GetComponent<Collider>());
+
+                var stripe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                stripe.name = "MedStripe";
+                stripe.transform.SetParent(crate.transform, false);
+                stripe.transform.localPosition = new Vector3(0f, 0.02f, 0f);
+                stripe.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                stripe.transform.localScale = new Vector3(1.02f, 0.22f, 1.02f);
+                stripe.GetComponent<MeshRenderer>().sharedMaterial = MakeMat(new Color(0.85f, 0.15f, 0.2f));
+                stripe.isStatic = true;
+                Object.Destroy(stripe.GetComponent<Collider>());
+
+                var crateObstacle = WorldObstacles.Register(new Vector3(cp.x, 0f, cp.z), 0.5f);
+
+                var node = crate.AddComponent<ResourceNode>();
+                node.Init(ResourceType.Medicine, amt, def.respawnGameHours, def.hideWhenDepleted);
+                node.obstacle = crateObstacle;
+            }
         }
 
         // ---- 灰盒采集道具 ----
@@ -546,7 +829,25 @@ namespace RoverHaven
                 bool grassArea = !IsDesertAt(p) && !IsSnowAt(p, h) && h < 42f;
                 if (grassArea && bushes < pcfg.maxBerryBushes)
                 {
-                    // 浆果丛：灌木 + 红色浆果块
+                    var foodDef = GameConfig.World.GetNodeDef(ResourceType.Food);
+                    int foodAmt = foodDef.amountMin + (int)(rng.NextDouble() * (foodDef.amountMax - foodDef.amountMin + 1));
+
+                    // 优先使用美术模型（浆果丛无碰撞，与灰盒版一致）
+                    if (berryBushSet != null && berryBushSet.HasModels)
+                    {
+                        float yaw = (float)rng.NextDouble() * 360f;
+                        var bushGo = SpawnVariantModel(berryBushSet, new Vector3(p.x, h, p.z), yaw, 1f, propsRoot.transform, "BerryBush", out float radius);
+                        if (bushGo != null)
+                        {
+                            var node = bushGo.AddComponent<ResourceNode>();
+                            node.Init(ResourceType.Food, foodAmt, foodDef.respawnGameHours, foodDef.hideWhenDepleted);
+                            EnsureCuller().Register(bushGo, node);
+                            bushes++;
+                            continue;
+                        }
+                    }
+
+                    // ---- 灰盒回退：灌木 + 红色浆果块 ----
                     var bush = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     bush.name = "BerryBush";
                     bush.transform.SetParent(propsRoot.transform, false);
@@ -567,14 +868,33 @@ namespace RoverHaven
                     berry.isStatic = true;
                     Object.Destroy(berry.GetComponent<Collider>());
 
-                    var node = bush.AddComponent<ResourceNode>();
-                    var def = GameConfig.World.GetNodeDef(ResourceType.Food);
-                    node.Init(ResourceType.Food, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
+                    var node2 = bush.AddComponent<ResourceNode>();
+                    node2.Init(ResourceType.Food, foodAmt, foodDef.respawnGameHours, foodDef.hideWhenDepleted);
                     bushes++;
                 }
                 else if (barrels < pcfg.maxFuelBarrels)
                 {
-                    // 燃料桶
+                    var fuelDef = GameConfig.World.GetNodeDef(ResourceType.Fuel);
+                    int fuelAmt = fuelDef.amountMin + (int)(rng.NextDouble() * (fuelDef.amountMax - fuelDef.amountMin + 1));
+
+                    // 优先使用美术模型
+                    if (fuelBarrelSet != null && fuelBarrelSet.HasModels)
+                    {
+                        float yaw = (float)rng.NextDouble() * 360f;
+                        var barrelGo = SpawnVariantModel(fuelBarrelSet, new Vector3(p.x, h, p.z), yaw, 1f, propsRoot.transform, "FuelBarrel", out float radius);
+                        if (barrelGo != null)
+                        {
+                            var barrelObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), radius * 0.9f);
+                            var node = barrelGo.AddComponent<ResourceNode>();
+                            node.Init(ResourceType.Fuel, fuelAmt, fuelDef.respawnGameHours, fuelDef.hideWhenDepleted);
+                            node.obstacle = barrelObstacle;
+                            EnsureCuller().Register(barrelGo, node);
+                            barrels++;
+                            continue;
+                        }
+                    }
+
+                    // ---- 灰盒回退：燃料桶 ----
                     var barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                     barrel.name = "FuelBarrel";
                     barrel.transform.SetParent(propsRoot.transform, false);
@@ -585,16 +905,17 @@ namespace RoverHaven
                     barrel.isStatic = true;
                     Object.Destroy(barrel.GetComponent<Collider>());
 
-                    WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.55f);
+                    var barrelObstacle2 = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.55f);
 
-                    var node = barrel.AddComponent<ResourceNode>();
-                    var def = GameConfig.World.GetNodeDef(ResourceType.Fuel);
-                    node.Init(ResourceType.Fuel, def.amountMin + (int)(rng.NextDouble() * (def.amountMax - def.amountMin + 1)), def.respawnGameHours, def.hideWhenDepleted);
+                    var node3 = barrel.AddComponent<ResourceNode>();
+                    node3.Init(ResourceType.Fuel, fuelAmt, fuelDef.respawnGameHours, fuelDef.hideWhenDepleted);
+                    node3.obstacle = barrelObstacle2;
                     barrels++;
                 }
             }
 
-            StaticBatchingUtility.Combine(propsRoot);
+            // 注意：propsRoot 不做 StaticBatchingUtility.Combine——真实模型会被烘成巨型合并网格；
+            // 改为依赖视锥剔除 + DecorCuller 距离剔除 + 材质 GPU Instancing。
         }
 
         Material MakeMat(Color c)
@@ -657,6 +978,7 @@ namespace RoverHaven
             var obs = WorldObstacles.All;
             for (int i = 0; i < obs.Count; i++)
             {
+                if (!obs[i].Enabled) continue;
                 Vector2 d2 = new Vector2(p.x, p.z) - obs[i].Pos;
                 if (d2.sqrMagnitude < 36f) return false;
             }

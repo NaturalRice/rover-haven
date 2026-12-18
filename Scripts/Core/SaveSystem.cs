@@ -48,6 +48,8 @@ namespace RoverHaven
             public float vehHp;
             public float vehFuel;
             public float bonusSpeed, bonusTurn, bonusTurretDamage, bonusTurretRange, survivalBonusPct;
+            public float bonusHeadlightRange, bonusHeadlightIntensity;
+            public bool headlightsOn;
             public List<PartSave> parts = new List<PartSave>();
             public float vehX, vehY, vehZ, vehHeading;
             public bool deployed;
@@ -122,6 +124,9 @@ namespace RoverHaven
                     bonusTurretDamage = v.bonusTurretDamage,
                     bonusTurretRange = v.bonusTurretRange,
                     survivalBonusPct = v.survivalBonusPct,
+                    bonusHeadlightRange = v.bonusHeadlightRange,
+                    bonusHeadlightIntensity = v.bonusHeadlightIntensity,
+                    headlightsOn = veh.HeadlightsOn,
                     vehX = veh.transform.position.x,
                     vehY = veh.transform.position.y,
                     vehZ = veh.transform.position.z,
@@ -180,6 +185,9 @@ namespace RoverHaven
             v.bonusTurretDamage = data.bonusTurretDamage;
             v.bonusTurretRange = data.bonusTurretRange;
             v.survivalBonusPct = data.survivalBonusPct;
+            v.bonusHeadlightRange = data.bonusHeadlightRange;
+            v.bonusHeadlightIntensity = data.bonusHeadlightIntensity;
+            veh.SetHeadlights(data.headlightsOn);
 
             foreach (var part in data.parts)
             {

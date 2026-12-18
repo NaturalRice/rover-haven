@@ -7,7 +7,7 @@ namespace RoverHaven
     /// - 运动学驾驶（车体相对）：W沿车头前进、S倒车、A/D旋转车头，与相机视角无关
     /// - 贴地：采样地形高度与法线，平滑对齐
     /// - 简易圆形障碍推挤（树木/岩石/废墟建筑）；深水阻挡
-    /// - 燃料消耗；夜间自动开启车头灯；左下小画面相机管理
+    /// - 燃料消耗；车头灯手动开关（升级提升照射距离与光照强度，灯体自发光）；左下小画面相机管理
     /// 驾驶参数见 Resources/Configs/VehicleConfig（GameConfig.Vehicle）。
     /// </summary>
     [DefaultExecutionOrder(10)]
@@ -27,10 +27,20 @@ namespace RoverHaven
 
         public float Speed => speed;
         public bool OutOfFuel => stats != null && stats.fuel <= 0.01f;
-        public bool HeadlightsOn => headlightL != null && headlightL.enabled;
+        public bool HeadlightsOn => headlightsOn;
         public RenderTexture MiniViewTexture => miniRT;
         /// <summary>基地是否已部署（展开状态：锁定驾驶，炮台功率提升）。</summary>
         public bool IsDeployed { get; private set; }
+
+        /// <summary>手动切换车灯（开/关）。</summary>
+        public void ToggleHeadlights() => SetHeadlights(!headlightsOn);
+
+        /// <summary>设置车灯开关（灯光启用 + 灯体自发光同步）。</summary>
+        public void SetHeadlights(bool on)
+        {
+            headlightsOn = on;
+            ApplyHeadlights();
+        }
 
         /// <summary>部署 / 收起基地。部署需先停稳。</summary>
         public void ToggleDeploy()
@@ -59,7 +69,6 @@ namespace RoverHaven
 
         VehicleStats stats;
         TerrainGenerator terrain;
-        TimeSystem clock;
         float speed;
         float headingYaw;
         float steerVisual;
@@ -68,6 +77,9 @@ namespace RoverHaven
         Quaternion frontWheelBaseL = Quaternion.identity, frontWheelBaseR = Quaternion.identity;
         Quaternion rearWheelBaseL = Quaternion.identity, rearWheelBaseR = Quaternion.identity;
         float wheelRollAngle;   // 车轮滚动角（度）：前进为正、倒车为负
+
+        bool headlightsOn;            // 车灯开关状态（默认关闭，由玩家手动切换）
+        Material[] headlightMats;     // 灯体材质实例（运行时克隆，避免改动共享材质资产）
 
         void Awake()
         {
@@ -79,17 +91,88 @@ namespace RoverHaven
         {
             var gm = GameManager.Instance;
             terrain = gm != null ? gm.Terrain : FindObjectOfType<TerrainGenerator>();
-            clock = gm != null ? gm.Clock : FindObjectOfType<TimeSystem>();
 
             // 记录车轮初始旋转：模型节点坐标系可能与车辆坐标不一致，转向/滚动需叠加在初始旋转之上
             if (frontWheelPivotL != null) frontWheelBaseL = frontWheelPivotL.localRotation;
             if (frontWheelPivotR != null) frontWheelBaseR = frontWheelPivotR.localRotation;
             if (rearWheelPivotL != null) rearWheelBaseL = rearWheelPivotL.localRotation;
             if (rearWheelPivotR != null) rearWheelBaseR = rearWheelPivotR.localRotation;
+
+            SetupHeadlightGlow();
+            ApplyHeadlights();
+        }
+
+        /// <summary>收集左右大灯节点的渲染器并克隆材质实例，供自发光开关使用。</summary>
+        void SetupHeadlightGlow()
+        {
+            var mats = new System.Collections.Generic.List<Material>();
+            CollectHeadlightMaterial(headlightL, mats);
+            CollectHeadlightMaterial(headlightR, mats);
+            headlightMats = mats.ToArray();
+        }
+
+        static void CollectHeadlightMaterial(Light light, System.Collections.Generic.List<Material> mats)
+        {
+            if (light == null) return;
+            var node = light.transform.parent != null ? light.transform.parent : light.transform;
+            foreach (var r in node.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                // renderer.material 会创建实例：每个车辆独立一份，不影响共享材质资产
+                foreach (var m in r.materials)
+                    if (m != null && !mats.Contains(m)) mats.Add(m);
+            }
+        }
+
+        /// <summary>把车灯配置（基础值 + 升级加成）与开关状态应用到聚光灯和灯体自发光。</summary>
+        void ApplyHeadlights()
+        {
+            var cfg = GameConfig.Vehicle;
+            float range = cfg.headlightRange + (stats != null ? stats.bonusHeadlightRange : 0f);
+            float intensity = cfg.headlightIntensity + (stats != null ? stats.bonusHeadlightIntensity : 0f);
+
+            ApplyLight(headlightL, headlightsOn, range, intensity, cfg);
+            ApplyLight(headlightR, headlightsOn, range, intensity, cfg);
+
+            // 灯体自发光：开灯时发光（强度随灯光强度加成等比放大），关灯时不发光
+            if (headlightMats != null)
+            {
+                float ratio = intensity / Mathf.Max(0.01f, cfg.headlightIntensity);
+                Color emission = cfg.headlightEmissionColor * (cfg.headlightEmissionIntensity * ratio);
+                for (int i = 0; i < headlightMats.Length; i++)
+                {
+                    var m = headlightMats[i];
+                    if (m == null) continue;
+                    if (headlightsOn)
+                    {
+                        m.EnableKeyword("_EMISSION");
+                        m.SetColor("_EmissionColor", emission);
+                        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    }
+                    else
+                    {
+                        m.DisableKeyword("_EMISSION");
+                        m.SetColor("_EmissionColor", Color.black);
+                        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+                    }
+                }
+            }
+        }
+
+        static void ApplyLight(Light l, bool on, float range, float intensity, VehicleConfig cfg)
+        {
+            if (l == null) return;
+            l.enabled = on;
+            l.range = range;
+            l.intensity = intensity;
+            l.spotAngle = cfg.headlightSpotAngle;
+            l.color = cfg.headlightColor;
         }
 
         void Update()
         {
+            ApplyHeadlights();   // 升级后射程/强度即时生效
+
             if (terrain == null || !terrain.IsReady) return;
 
             if (!spawned)
@@ -168,11 +251,6 @@ namespace RoverHaven
             if (frontWheelPivotR != null) frontWheelPivotR.localRotation = frontWheelBaseR * Quaternion.Euler(wheelRollAngle, steerAngle, 0f);
             if (rearWheelPivotL != null) rearWheelPivotL.localRotation = rearWheelBaseL * Quaternion.Euler(wheelRollAngle, 0f, 0f);
             if (rearWheelPivotR != null) rearWheelPivotR.localRotation = rearWheelBaseR * Quaternion.Euler(wheelRollAngle, 0f, 0f);
-
-            // 夜间车头灯
-            bool night = clock != null && clock.IsNight;
-            if (headlightL != null) headlightL.enabled = night;
-            if (headlightR != null) headlightR.enabled = night;
         }
 
         void LateUpdate()

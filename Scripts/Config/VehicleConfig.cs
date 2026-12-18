@@ -35,6 +35,14 @@ namespace RoverHaven
         [Tooltip("撞到障碍后速度保留比例")] public float obstacleSpeedFactor = 0.6f;
         [Tooltip("车轮半径（米）：行驶时轮胎滚动角速度 = 车速 / 轮半径")] public float wheelRadius = 0.65f;
 
+        [Header("车灯（部件：车灯）")]
+        [Tooltip("车灯基础照射距离（米）")] public float headlightRange = 36f;
+        [Tooltip("车灯基础光照强度")] public float headlightIntensity = 3.2f;
+        [Tooltip("车灯聚光角度（度）")] public float headlightSpotAngle = 42f;
+        [Tooltip("车灯颜色")] public Color headlightColor = new Color(1f, 0.95f, 0.82f);
+        [Tooltip("车灯模型自发光颜色（开灯时）")] public Color headlightEmissionColor = new Color(1f, 0.93f, 0.75f);
+        [Tooltip("车灯模型自发光基础强度（随灯光强度加成等比放大）")] public float headlightEmissionIntensity = 1.6f;
+
         [Header("部件清单（顺序与升级效果一一对应）")]
         [Tooltip("部件名称同时是存档匹配键：改名后旧存档将无法恢复该部件的等级/耐久")]
         public List<VehiclePartDef> parts = new List<VehiclePartDef>
@@ -44,6 +52,7 @@ namespace RoverHaven
             new VehiclePartDef { displayName = "悬挂与轮胎" },
             new VehiclePartDef { displayName = "武器挂点" },
             new VehiclePartDef { displayName = "生活舱" },
+            new VehiclePartDef { displayName = "车灯" },
         };
     }
 }

@@ -57,6 +57,10 @@ namespace RoverHaven
         // 阶段5
         GameObject titleOverlay;
 
+        // 车辆详情：车灯开关行（位于车灯部件行下方）
+        Button headlightBtn;
+        Text headlightStateText;
+
         class PartRow
         {
             public Text Name;
@@ -71,6 +75,8 @@ namespace RoverHaven
         {
             public Text Name;
             public Text Amount;
+            public Button UseBtn;
+            public string Key;
         }
 
         readonly List<PartRow> partRows = new List<PartRow>();
@@ -425,6 +431,26 @@ namespace RoverHaven
                 partIndex++;
             }
 
+            // 车灯开关行：紧接在车灯部件行下方，复用部件行（物品框）与升级按钮样式
+            {
+                var slot = UIScrollList.CreateSlot(vehicleList.Content, "HeadlightSwitchRow", ui.partRowHeight);
+                UIBuilder.Label(slot, "HeadlightSwitchName", "车灯开关", ui.fontSizeMedium, UIBuilder.TextColor, TextAnchor.MiddleLeft,
+                    ui.partName.FromTopAt(ui.partName.y));
+                headlightStateText = UIBuilder.Label(slot, "HeadlightSwitchState", "已关闭", ui.fontSizeMedium, UIBuilder.TextDimColor, TextAnchor.MiddleLeft,
+                    ui.partLevel.FromTopAt(ui.partLevel.y));
+                float swX = slotW - ui.partUpgradeBtn.width - 20f;
+                headlightBtn = UIBuilder.ButtonRect(slot, "HeadlightToggleBtn", "开关灯", ui.fontSizeSmall, ui.btnUpgradeColor, UIBuilder.TextColor,
+                    UIBuilder.FromTop(swX, ui.partUpgradeBtn.y, ui.partUpgradeBtn.width, ui.partUpgradeBtn.height));
+                headlightBtn.onClick.AddListener(() =>
+                {
+                    var v = GameManager.Instance != null ? GameManager.Instance.Vehicle : null;
+                    if (v != null) v.ToggleHeadlights();
+                });
+                float hintW = slotW - ui.partCost.x - 12f;
+                UIBuilder.Label(slot, "HeadlightSwitchHint", "手动开关车灯（升级可提升照射距离与强度）", ui.fontSizeMini, UIBuilder.TextDimColor,
+                    TextAnchor.MiddleLeft, UIBuilder.FromTop(ui.partCost.x, ui.partCost.y, hintW, ui.partCost.height));
+            }
+
             // 阶段3：损毁警告与维修按钮
             destroyedWarning = UIBuilder.Label(panel, "VDWarning", "警告：发动机已损毁，车辆无法行驶！", ui.fontSizeNormal,
                 ui.warningTextColor, TextAnchor.MiddleLeft, ui.vehicleWarning.FromTopAt(ui.vehicleWarning.y));
@@ -508,6 +534,8 @@ namespace RoverHaven
                         UIBuilder.FromTop(useX, ui.resUseBtn.y, ui.resUseBtn.width, ui.resUseBtn.height));
                     string key = item.key;
                     useBtn.onClick.AddListener(() => OnUseResource(key));
+                    row.Key = key;
+                    row.UseBtn = useBtn;
                 }
                 else
                 {
@@ -525,6 +553,22 @@ namespace RoverHaven
         static bool IsConsumable(string key)
         {
             return key == "food" || key == "water" || key == "medicine" || key == "fuel";
+        }
+
+        /// <summary>背包行是否显示使用按钮：不需要该消耗品时不显示
+        /// （饥饿=0 隐藏食物、口渴=0 隐藏水、玩家满血隐藏药品、基地车燃料已满隐藏加注）。</summary>
+        bool ShouldShowUseButton(string key)
+        {
+            var gm = GameManager.Instance;
+            var survival = gm != null ? gm.Survival : null;
+            switch (key)
+            {
+                case "food": return survival != null && survival.Hunger > 10f;
+                case "water": return survival != null && survival.Thirst > 10f;
+                case "medicine": return playerStats != null && playerStats.hp < playerStats.hpMax - 10f;
+                case "fuel": return vehicleStats != null && vehicleStats.fuel < vehicleStats.fuelMax - 10f;
+            }
+            return true;
         }
 
         void OnUseResource(string key)
@@ -746,6 +790,8 @@ namespace RoverHaven
                 thirstFill.color = survival.Thirst >= 90f ? ui.dangerColor : ui.thirstBarColor;
             }
 
+            UpdateUseButtons();
+
             var gathering = gm.Gathering;
             if (gathering != null && gatherPrompt != null)
             {
@@ -799,6 +845,18 @@ namespace RoverHaven
             }
         }
 
+        /// <summary>按当前状态刷新背包各消耗品行的「使用/加注」按钮显隐。</summary>
+        void UpdateUseButtons()
+        {
+            for (int i = 0; i < backpackRows.Count; i++)
+            {
+                var row = backpackRows[i];
+                if (row.UseBtn == null) continue;
+                bool show = ShouldShowUseButton(row.Key);
+                if (row.UseBtn.gameObject.activeSelf != show) row.UseBtn.gameObject.SetActive(show);
+            }
+        }
+
         void UpdatePartRows()
         {
             if (vehicleStats == null) return;
@@ -815,6 +873,14 @@ namespace RoverHaven
                     row.CostText.text = up.GetCostText(i) + "    " + up.GetEffectText(i);
                     row.UpgradeBtn.interactable = up.CanUpgrade(i);
                 }
+            }
+
+            var veh = GameManager.Instance != null ? GameManager.Instance.Vehicle : null;
+            if (headlightStateText != null)
+            {
+                bool on = veh != null && veh.HeadlightsOn;
+                headlightStateText.text = on ? "已开启" : "已关闭";
+                headlightStateText.color = on ? GameConfig.UI.statusTextColor : UIBuilder.TextDimColor;
             }
         }
 

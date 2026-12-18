@@ -248,6 +248,58 @@ Assets/Art/
 
 > 不再需要 metallicgloss 打包工序（v1.0 的 4 图工作流已废弃）：通用 Shader 直接拆 ORM 通道。
 
+### 5.2b 地形贴图专章（6 套 PBR，已落地）
+
+**地形与模型走的是两条不同的落地路径，切勿混淆：**
+
+|        | 模型（载具/怪物/道具）                   | **地形**                                          |
+| ------ | ------------------------------ | ----------------------------------------------- |
+| 承载资产   | Material + `RoverHaven/PBR_RM` | **TerrainLayer**（`.asset`）                      |
+| 是否用材质  | 是                              | **否**——Unity 地形有自己的内置地形 Shader，普通材质对它无效         |
+| 金属/光滑度 | Shader 内直接拆 ORM（G→1-G、B）       | 地形 Shader 只认 **mask 图：R=金属度、A=光滑度** → **必须预打包** |
+
+**目录与命名**（`Assets/Art/Textures/Terrain/<Name>/`）：
+
+| 文件                                | 用途                           | 导入设置                               |
+| --------------------------------- | ---------------------------- | ---------------------------------- |
+| `t_terrain_<name>_albedo.png/jpg` | 固有色                          | Default，**sRGB 开**，Repeat，Mipmap 开 |
+| `t_terrain_<name>_normal.png`     | 法线                           | **Normal Map 类型**，Repeat，Mipmap 开  |
+| `t_terrain_<name>_orm.png`        | 源 ORM（R=AO/G=粗糙/B=金属）        | Default，**sRGB 关**                 |
+| `t_terrain_<name>_mask.png`       | **引擎生成**：R=ORM.B、A=255−ORM.G | Default，**sRGB 关**                 |
+
+TerrainLayer 资产：`Assets/Resources/TerrainLayers/layer_terrain_<name>.asset`
+（`diffuseTexture` / `normalMapTexture` / `maskMapTexture`，**metallic=0**、smoothness=1——两者是 mask 的乘数）。
+
+> **⚠️ 昼夜光照踩坑（2026-12-18 修复）**：TerrainLayer 的 `metallic` 乘数必须设 **0**。AI 生成的 ORM 图 B 通道（金属度）偏高，
+> 若 metallic=1，地形会被当作金属材质渲染：外观被环境反射主导、几乎不受平行光强度与环境光变化影响，
+> 表现为"其他物体夜里变暗、地形和（半透明）水面却一直发亮"。改 metallic=0 后地形按标准 PBR 受光：
+> 正午约 (144,130,109) → 午夜约 (19,22,26)，与道具/载具/怪物一致。水面材质（Standard 半透明）本身无需改动，地形变暗后水面同步变暗。
+
+> **⚠️ 夜间"反光"追加修复（2026-12-18）**：metallic=0 后地形夜间仍偏亮发蓝，根因是程序化天空盒的地面半球 `_GroundColor`（0.369 灰）
+> 恒定偏亮，其生成的默认反射探针夜里依然明亮，被地形 mask 的光滑度（A≈0.38~0.58）反射出来（实测关掉反射强度：地形中位亮度 17→3.3）。
+> 修复：`TimeSystem.ApplyDayNight()` 里 `RenderSettings.reflectionIntensity = Mathf.Lerp(0.05f, 1f, daylight)`（夜间压到 0.05、白天保持 1）。
+> 仅调光照参数，不改任何材质；TerrainLayer 的 smoothness 乘数实测对该地形着色器几乎无影响（保持 1 即可）。
+
+**六套与生态映射**：grass 草原 / desert 沙漠+岸滩 / rock 岩壁 / snow 雪原 / dirt 裸土斑 / **concrete 废墟城市地面**（按实际建筑占地铺装，边缘平滑淡出）。
+
+**地形专属踩坑点**：
+
+1. **Wrap 必须 Repeat**——Clamp 会让平铺边缘拉伸成条纹；
+2. **Mipmap 必开**——否则远处地面闪烁摩尔纹；建议 aniso ≥ 4；
+3. **法线方向**：Unity 默认 OpenGL（绿通道向上）。本项目贴图来自 Tripo/glTF，与怪物同源，**无需翻转**；
+   若换成 DirectX 来源（凹凸看着"凹陷"），用菜单 `Tools/末日基地车/法线翻转绿通道（选中）`；
+4. **ORM 不能直接塞给地形**——地形 mask 的通道定义与 ORM 不同，必须走打包；
+5. **层数与性能**：内置地形每 4 层一个 pass，6 层 = 2 pass。WebGL 端如需减开销，可合并 dirt 到 grass、只保留 4 层。
+
+**批量修复工具**：`Assets/Scripts/Editor/TextureImportFixer.cs`
+菜单 `Tools/末日基地车/`：
+
+- 贴图导入一键修复（选中）——支持选中文件夹递归
+- 贴图导入一键修复（全部美术贴图）
+- 法线翻转绿通道（选中，DirectX 源用）
+  按文件名后缀自动判定：`_albedo/_basecolor`→sRGB、`_normal`→NormalMap、`_orm/_rm/_mask`→线性，并统一 Repeat+Mipmap。
+  **命名不含用途后缀的图会被跳过**（避免误改 UI 贴图）。
+
 ### 5.3 材质规范（v1.1：统一走通用 Shader）
 
 **本项目 = 内置渲染管线**（非 URP；Tuanjie 1.11 的 Shader Graph 只支持 URP/HDRP，故采用手写 Surface Shader，光照等效 Standard）。
@@ -409,18 +461,19 @@ FBX 更新后在 `VehicleModelSwap` 组件右键菜单执行 **「重建编辑�
 
 模型：`m_monster_beast.fbx`（高 49,746 面）/ `m_monster_beast_low.fbx`（低 14,908 面），根旋转 (270,0,0)，尺寸 1.14 宽 × 1.58 高 × 2.15 长 m，正面 +Z。
 
-| 契约名 | 原始名（小写亦可） | 枢轴 | 引擎用途 |
-|---|---|---|---|
-| `Body` | body | 躯干中心 | 奔跑起伏 + 侧摆 |
-| `Head` | head | 颈 | 点头 + 扑咬下压 |
-| `Horn` | horn | 角根 | 跟随头（挂 Head 下） |
-| `Tail` | tail | 尾根 | 左右摆 + 上下摆 |
-| `LegFL_Upper/Lower/Foot` | leg_fl_* | 肩 / 膝 / 踝 | 对角步态·前左 |
-| `LegFR_Upper/Lower/Foot` | leg_fr_* | 同上 | 前右（与前左反相） |
-| `LegBL_Upper/Lower/Foot` | leg_bl_* | 髋 / 膝 / 踝 | 后左（与前右同相） |
-| `LegBR_Upper/Lower/Foot` | leg_br_* | 同上 | 后右（与前左同相） |
+| 契约名                      | 原始名（小写亦可） | 枢轴        | 引擎用途          |
+| ------------------------ | --------- | --------- | ------------- |
+| `Body`                   | body      | 躯干中心      | 奔跑起伏 + 侧摆     |
+| `Head`                   | head      | 颈         | 点头 + 扑咬下压     |
+| `Horn`                   | horn      | 角根        | 跟随头（挂 Head 下） |
+| `Tail`                   | tail      | 尾根        | 左右摆 + 上下摆     |
+| `LegFL_Upper/Lower/Foot` | leg_fl_*  | 肩 / 膝 / 踝 | 对角步态·前左       |
+| `LegFR_Upper/Lower/Foot` | leg_fr_*  | 同上        | 前右（与前左反相）     |
+| `LegBL_Upper/Lower/Foot` | leg_bl_*  | 髋 / 膝 / 踝 | 后左（与前右同相）     |
+| `LegBR_Upper/Lower/Foot` | leg_br_*  | 同上        | 后右（与前左同相）     |
 
 **引擎自动处理（美术不用做）**：
+
 - **节点名大小写归一化**：`body / leg_fl_upper` 等小写别名自动转契约名，两种命名风格都可交付；
 - **体型自动识别**：存在 `LegFL_Upper` → 四足对角步态（FL+BR 同相 / FR+BL 同相）；否则双足（丧尸）；
 - 骨架装配：`Body → Head → Horn`、`Body → Tail`、`Body → 四条腿链`；
@@ -434,17 +487,18 @@ FBX 更新后在 `VehicleModelSwap` 组件右键菜单执行 **「重建编辑�
 
 模型：`m_monster_insect.fbx`（高 49,946 面）/ `m_monster_insect_low.fbx`（低 14,948 面），根旋转 (270,0,0)，尺寸 2.16 宽 × 1.06 高 × 2.45 长 m，正面 +Z。
 
-| 契约名 | 原始名（小写亦可） | 枢轴 | 引擎用途 |
-|---|---|---|---|
-| `SegA` | seg_a | 头节中心 | 头部（点头 / 攻击前探）|
-| `SegB` | seg_b | 胸节中心 | **躯干根**（六腿与头腹挂其下）|
-| `SegC` | seg_c | 腹节前端 | 腹部左右 + 上下摆动 |
-| `AntL` / `AntR` | ant_l / ant_r | 触角根 | 触角摆动（挂 SegA 下）|
-| `Eyes` | eyes | 眼中心 | 跟随头 |
-| `LegL0/L1/L2_Upper/Lower/Foot` | leg_l0_* … | 基节 / 膝 / 踝 | 左侧前/中/后足 |
-| `LegR0/R1/R2_Upper/Lower/Foot` | leg_r0_* … | 同上 | 右侧前/中/后足 |
+| 契约名                            | 原始名（小写亦可）     | 枢轴         | 引擎用途              |
+| ------------------------------ | ------------- | ---------- | ----------------- |
+| `SegA`                         | seg_a         | 头节中心       | 头部（点头 / 攻击前探）     |
+| `SegB`                         | seg_b         | 胸节中心       | **躯干根**（六腿与头腹挂其下） |
+| `SegC`                         | seg_c         | 腹节前端       | 腹部左右 + 上下摆动       |
+| `AntL` / `AntR`                | ant_l / ant_r | 触角根        | 触角摆动（挂 SegA 下）    |
+| `Eyes`                         | eyes          | 眼中心        | 跟随头               |
+| `LegL0/L1/L2_Upper/Lower/Foot` | leg_l0_* …    | 基节 / 膝 / 踝 | 左侧前/中/后足          |
+| `LegR0/R1/R2_Upper/Lower/Foot` | leg_r0_* …    | 同上         | 右侧前/中/后足          |
 
 **六足动画要点（引擎自动）**：
+
 - **三足步态**：`L0 + L2 + R1` 为一组，`R0 + R2 + L1` 为反组，交替支撑/摆动；
 - 昆虫腿外张，故**摆动绕局部 Z（世界竖直，前后扫腿）、抬腿绕局部 Y（世界前后轴）**，
   且**左右两侧符号相反**——这样两侧足端才朝同一世界方向移动（与双足/四足绕 X 摆腿不同）；
@@ -454,6 +508,79 @@ FBX 更新后在 `VehicleModelSwap` 组件右键菜单执行 **「重建编辑�
 **验证方法提醒**：正弦动画单次采样可能落在波峰导致角度增量极小（曾误判"触角只动 0.6°"）。
 验证动画一律用**多次采样取峰值**或**全程角度极差**；判断步态分组要看**足端世界位移方向**，
 不能直接比局部欧拉角符号（左右侧符号本就相反）。
+另：静止时步频低（2.2 rad/s），逐帧增量只有 1~2°，必须**先让角色移动**再测，否则会误判"没动画"。
+
+### 附录 A5：玩家角色节点契约表（双足，已落地）
+
+模型：`m_player.fbx`（49,910 面；**暂无低模版**，WebGL 端建议后续补 `m_player_low.fbx`），
+根旋转 (270,0,0)，身高 1.76 m，正面 +Z，枢轴全在关节。
+
+| 契约名                     | 枢轴        | 引擎用途                      |
+| ----------------------- | --------- | ------------------------- |
+| `Body`                  | 躯干中心      | 行走起伏 + 侧摆（躯干根）            |
+| `Head`                  | 颈         | 点头 + 迟滞摆动                 |
+| `Backpack`              | 背包中心      | **挂 Body 下**（玩家独有，怪物无此节点） |
+| `ArmL_Upper/Lower/Hand` | 肩 / 肘 / 腕 | 自然垂臂摆动                    |
+| `ArmR_Upper/Lower/Hand` | 肩 / 肘 / 腕 | 同上                        |
+| `LegL_Upper/Lower/Foot` | 髋 / 膝 / 踝 | 行走摆腿 + 抬膝 + 踝跟随           |
+| `LegR_Upper/Lower/Foot` | 髋 / 膝 / 踝 | 同上                        |
+
+**玩家与丧尸的差异（同一套 `MonsterModelRig` 复用）**：
+
+- 玩家 `armForwardAngle = 0`（自然垂臂）；丧尸为 62°（前伸姿势）；
+- 玩家运行时创建（`PlayerModeController.BuildAvatar`），模型与材质通过**序列化字段注入**
+  （`playerModel` / `playerMaterials`），先 `SetActive(false)` 再注入、最后激活，保证 Awake 时字段就绪；
+- 行走强度由**实际位移**推算（`PlayerAvatar` 每帧 `SetLocomotion`），与怪物完全一致。
+
+### 附录 A6：可采集物件契约表（树木三段，已落地）
+
+模型：`m_tree.fbx`（4,955 面）/ `m_tree_low.fbx`（1,980 面），根旋转 (270,0,0)，高 4.89 m，贴地。
+
+| 契约名      | 枢轴   | 采集分段行为             |
+| -------- | ---- | ------------------ |
+| `Canopy` | 树冠中心 | **第一次采集后销毁**（只留树干） |
+| `Trunk`  | 树干底部 | **采尽后销毁**（只留树墩）    |
+| `Stump`  | 树墩底部 | 始终保留               |
+
+**分段破坏与碰撞（引擎自动，美术不用做）**：
+
+- `ResourceNode` 新增 `canopyVisual` / `trunkVisual` 引用，按剩余量切段；
+- `WorldObstacles.Register` 现在**返回句柄**（`Obstacle` 类 + `Enabled` 开关），
+  资源节点在采尽/视觉消失时把障碍关掉——修复了"物体已消失但仍阻挡玩家"的老问题；
+  岩石/建筑这类"采尽仍保留外观"的物件碰撞不受影响，刷新后自动恢复；
+- 容器承载变换：树的**朝向/缩放放在外层容器**，模型实例保留自身根旋转。
+  **这是第三次踩同一个坑**（`localRotation = Euler(0,yaw,0)` 会抹掉 FBX 的轴向转换导致整棵树躺倒）。
+
+**⚠️ 金属度陷阱（本次实测）**：AI 生成的 ORM 图金属度可能不可信——树木 B 通道高达 **0.51~0.59**，
+木头/树叶渲染成了"暗黑金属塑料"。通用 Shader 已新增 **`_MetallicScale`**（默认 1，不影响现有材质）：
+木头/树叶/布料/皮革等非金属一律设 **0**；金属/锈铁保持 1。同理也可用 `_Tint` 压暗/调色。
+
+### 附录 A7：地形物件契约表（岩石/建筑/道具，已落地）
+
+模型目录 `Assets/Art/Models/TerrainRoot/…`，贴图 `Assets/Art/Textures/TerrainRoot/…`，全部**单网格模型**（根即网格、根旋转 270,0,0、贴地、正面 +Z）。
+
+| 资产 | 模型文件 | 高模面数 | 低模面数 | 变体 | 碰撞 | 采集类型 |
+|---|---|---|---|---|---|---|
+| 岩石 | `Decor/Rock/m_rock_0/1/2.fbx` + `_low` | 2,868–2,976 | 982 | **3 选 1** | 有 | Stone |
+| 废墟建筑 | `RuinedCity/RuinedBuilding/m_ruined_building_0/1/2.fbx` + `_low` | 19,758–19,934 | 2,781–2,987 | **3 选 1** | 有（半径=包围盒）| Steel |
+| 燃料桶 | `Props/FuelBarrel/m_fuel_barrel.fbx` + `_low` | 2,940 | 998 | 1 | 有 | Fuel |
+| 浆果丛 | `Props/BerryBush/m_berry_bush.fbx` + `_low` | 2,982 | 998 | 1 | 无（软体，与原版一致）| Food |
+| 医疗箱 | `RuinedCity/MedCrate/m_med_crate.fbx` + `_low` | 2,962 | 990 | 1 | 有 | Medicine |
+
+**变体随机**：`ModelVariantSet`（highModels / lowModels / materials 三个数组下标一一对应）挂在 `TerrainGenerator` 上；
+生成时 `rng.Next(0, Count)` 随机选一个，低模按 `AssetQuality.LowPoly` 切换，材质共用。
+以后新增变体只要往数组里加条目即可，无需改代码。
+
+**接入要点（引擎自动）**：
+- 容器承载位置/朝向/缩放，模型实例保留自身根旋转（**第 N 次提醒：不要覆盖模型根的 localRotation**）；
+- 碰撞半径按模型包围盒 × 缩放自动计算（不再用灰盒的固定系数）；
+- 全部登记到 `DecorCuller`（180m 距离剔除）——城市通常距出生点很远，会被剔除到只剩 ~8 栋激活；
+- 建筑占地区域自动铺水泥地（`cityFootprints` 用包围半径 + 6m）；
+- 三处 `StaticBatchingUtility.Combine`（decor/props/city）已全部取消：真实模型会被烘成数万面的合并网格，内存爆炸。
+
+**✅ 已修复（2026-12-17）**：`m_ruined_building_2_low.fbx` 曾报大量 *self-intersecting polygon* 警告（Unity 丢弃面），
+用户重新导出后导入 0 警告、2,781 面；世界包围盒 10.42×4.85×11.75 m（高模 10.40×4.89×11.77 m）、minY=0.000 贴地、
+Play 低模档生成 2 栋、材质 `mat_ruined_building_2` 正确、地面高度精确对齐。**教训**：导入日志出现 self-intersecting polygon 时要让美术在 Blender 清重叠/翻转面后重导，不要凑合。
 
 ### 附录 B：尺寸基准表（与玩法数值挂钩，改动需同步代码）
 

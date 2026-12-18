@@ -21,7 +21,7 @@ MonoBehaviour:
   cameraMinDistance: 11
   cameraMaxDistance: 52
   cameraDefaultPitch: 56
-  cameraPitchMin: 28
+  cameraPitchMin: -25
   cameraPitchMax: 72
   cameraFollowSpeed: 9
   orbitDegreesPerPixel: 0.22
@@ -32,6 +32,8 @@ MonoBehaviour:
   keyboardOrbitDegPerSec: 45
   joystickRadius: 110
   joystickDeadZone: 0.14
+  decorCullDistance: 180
+  decorCullInterval: 0.5
   sfxVolume: 0.8
   bgmVolume: 0.35
   uiClickVolumeScale: 0.6

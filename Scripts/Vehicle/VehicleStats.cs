@@ -15,7 +15,9 @@ namespace RoverHaven
     }
 
     /// <summary>基地车状态：血量、燃料与模块化部件清单（怪物攻击会扣血并损坏部件耐久）。
-    /// 初始值由 Resources/Configs/VehicleConfig 提供（部件名称为存档匹配键）。</summary>
+    /// 初始值由 Resources/Configs/VehicleConfig 提供（部件名称为存档匹配键）。
+    /// 执行顺序 -15：早于 HUDController(-10) 的 Awake，保证 HUD 构建部件行时清单已按配置生成。</summary>
+    [DefaultExecutionOrder(-15)]
     public class VehicleStats : MonoBehaviour
     {
         public float hp;
@@ -29,6 +31,8 @@ namespace RoverHaven
         public float bonusTurretDamage = 0f;   // 炮台伤害加成
         public float bonusTurretRange = 0f;    // 炮台射程加成
         public float survivalBonusPct = 0f;    // 饥渴消耗降低比例（0..上限见成长配置）
+        public float bonusHeadlightRange = 0f;     // 车灯照射距离加成（米）
+        public float bonusHeadlightIntensity = 0f; // 车灯光照强度加成
 
         public List<VehiclePart> parts = new List<VehiclePart>();
 

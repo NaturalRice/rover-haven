@@ -139,6 +139,10 @@ namespace RoverHaven
             }
             else
             {
+                // 玩家角色独有：背包跟随躯干（怪物无此节点，FindDeep 返回 null 无副作用）
+                var backpack = FindDeep(transform, "Backpack");
+                if (backpack != null && backpack.parent != root) backpack.SetParent(root, true);
+
                 Chain(root, "ArmL_Upper", "ArmL_Lower", "ArmL_Hand");
                 Chain(root, "ArmR_Upper", "ArmR_Lower", "ArmR_Hand");
                 Chain(root, "LegL_Upper", "LegL_Lower", "LegL_Foot");
