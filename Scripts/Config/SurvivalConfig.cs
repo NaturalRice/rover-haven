@@ -30,6 +30,7 @@ namespace RoverHaven
 
         [Header("下车步行")]
         [Tooltip("步行移动速度")] public float avatarMoveSpeed = 5f;
+        [Tooltip("跑步移动速度（步行时按住 Shift 切换；松开回到步行速度）")] public float avatarRunSpeed = 8.5f;
         [Tooltip("距车超过该距离无法上车")] public float enterVehicleRange = 9f;
         [Tooltip("被击倒退回车内后恢复的生命值")] public float deathRestoreHp = 50f;
         [Tooltip("步行时相机距离")] public float footCameraDistance = 15f;

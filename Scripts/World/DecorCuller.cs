@@ -32,6 +32,24 @@ namespace RoverHaven
             VisibleCount++;
         }
 
+        /// <summary>清空注册表（世界重新生成时调用）。</summary>
+        public void Clear()
+        {
+            items.Clear();
+            VisibleCount = 0;
+        }
+
+        /// <summary>区块卸载：移除该区块根下注册的装饰（在销毁区块对象之前调用）。</summary>
+        public void UnregisterChunk(Transform chunkRoot)
+        {
+            if (chunkRoot == null) return;
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                var it = items[i];
+                if (it.go == null || it.go.transform.IsChildOf(chunkRoot)) items.RemoveAt(i);
+            }
+        }
+
         void Update()
         {
             var cfg = GameConfig.Settings;

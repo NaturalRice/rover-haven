@@ -246,27 +246,32 @@ MonoBehaviour:
   resourceRowFirstY: 84
   resourceRowHeight: 80
   resIcon:
-    x: 22
+    x: 14
     y: 2
-    width: 44
-    height: 44
+    width: 40
+    height: 40
   resName:
-    x: 80
+    x: 56
     y: 8
-    width: 200
+    width: 92
     height: 34
   resAmountBackpack:
-    x: 270
+    x: 148
     y: 8
-    width: 110
+    width: 58
     height: 34
   resAmountBase:
-    x: 300
+    x: 148
     y: 8
-    width: 178
+    width: 58
     height: 34
+  resTransferBtn:
+    x: 222
+    y: 4
+    width: 94
+    height: 42
   resUseBtn:
-    x: 388
+    x: 324
     y: 4
     width: 88
     height: 42

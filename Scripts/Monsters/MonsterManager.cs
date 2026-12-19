@@ -123,7 +123,7 @@ namespace RoverHaven
                 ring = ring.normalized * Random.Range(cfg.minSpawnDist, cfg.maxSpawnDist);
                 Vector3 p = vp + new Vector3(ring.x, 0f, ring.y);
                 float m = cfg.spawnEdgeMargin;
-                if (p.x < m || p.z < m || p.x > gm.Terrain.WorldSize - m || p.z > gm.Terrain.WorldSize - m) continue;
+                if (!gm.Terrain.IsStreaming && (p.x < m || p.z < m || p.x > gm.Terrain.WorldSize - m || p.z > gm.Terrain.WorldSize - m)) continue;
 
                 float h = gm.Terrain.SampleHeight(p);
                 if (h < gm.Terrain.WaterLevelY + cfg.spawnAboveWater) continue;

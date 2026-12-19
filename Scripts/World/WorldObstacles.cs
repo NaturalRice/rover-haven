@@ -32,6 +32,12 @@ namespace RoverHaven
             return o;
         }
 
+        /// <summary>注销障碍（区块卸载时调用，避免障碍表残留已销毁区块的碰撞）。</summary>
+        public static void Unregister(Obstacle o)
+        {
+            if (o != null) list.Remove(o);
+        }
+
         /// <summary>将世界位置推出障碍圆；返回是否发生碰撞。</summary>
         public static bool PushOut(ref Vector3 pos, float selfRadius)
         {

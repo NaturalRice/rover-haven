@@ -27,6 +27,10 @@ namespace RoverHaven
         /// <summary>对应碰撞障碍句柄：采尽且视觉消失时自动禁用，避免"看不见还挡路"。</summary>
         [HideInInspector] public WorldObstacles.Obstacle obstacle;
 
+        /// <summary>区块流式加载：节点稳定标识（区块坐标 + 区块内序号），用于玩家修改记录（已采集资源）。
+        /// 同一世界种子 / 同一区块重新生成时保持一致；整图模式为空。</summary>
+        [HideInInspector] public string recordId;
+
         int initialAmount = 8;
         float respawnTimerHours;
         bool visualsHidden;
@@ -35,6 +39,10 @@ namespace RoverHaven
         bool Staged => canopyVisual != null || trunkVisual != null;
 
         public bool Available => amount > 0;
+
+        public int InitialAmount => initialAmount;
+        public float RespawnGameHours => respawnGameHours;
+        public float RespawnTimerHours => respawnTimerHours;
 
         public string ResourceKey
         {
@@ -100,6 +108,7 @@ namespace RoverHaven
                 respawnTimerHours = 0f;
                 amount = initialAmount;
                 SetVisualsHidden(false);
+                WorldModifications.OnNodeRespawned(this);
             }
         }
 
@@ -117,7 +126,26 @@ namespace RoverHaven
             {
                 ApplyStages();   // 还有剩余：第一次采集后砍掉树冠
             }
+            WorldModifications.OnNodeChanged(this);
             return got;
+        }
+
+        /// <summary>区块重新加载后按玩家修改记录修正状态：
+        /// restoredAmount &gt; 0 恢复剩余量（分段视觉按剩余量刷新）；== 0 恢复采尽状态并继续刷新倒计时。</summary>
+        public void RestoreFromRecord(int restoredAmount, float elapsedRespawnHours)
+        {
+            amount = Mathf.Max(0, restoredAmount);
+            if (amount > 0)
+            {
+                respawnTimerHours = 0f;
+                SetVisualsHidden(false);
+            }
+            else
+            {
+                respawnTimerHours = Mathf.Max(0f, elapsedRespawnHours);
+                if (hideWhenDepleted) SetVisualsHidden(true);
+                else { ApplyStages(); RefreshObstacle(); }
+            }
         }
 
         void SetVisualsHidden(bool hidden)

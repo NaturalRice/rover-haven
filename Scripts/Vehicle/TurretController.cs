@@ -14,14 +14,10 @@ namespace RoverHaven
         VehicleStats stats;
         VehicleController vehicleCtrl;
         float fireTimer;
-        float flashTimer;
-        GameObject muzzleFlash;
         float aimYaw, aimPitch;
         Quaternion turretBaseRot = Quaternion.identity;   // 炮塔座初始旋转（模型节点轴补偿）
         Quaternion barrelBaseRot = Quaternion.identity;   // 炮管初始旋转
         float muzzleOffset = 0.65f;
-
-        static Material projMat, flashMat;
 
         void Start()
         {
@@ -41,37 +37,6 @@ namespace RoverHaven
             if (turretBase != null) turretBaseRot = turretBase.localRotation;
             if (turretBarrel != null) barrelBaseRot = turretBarrel.localRotation;
             muzzleOffset = GameConfig.Combat.muzzleOffset;
-
-            // 枪口火光（位于炮口前方）
-            if (turretBarrel != null)
-            {
-                muzzleFlash = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Object.Destroy(muzzleFlash.GetComponent<Collider>());
-                muzzleFlash.name = "MuzzleFlash";
-                muzzleFlash.transform.SetParent(turretBarrel, false);
-                muzzleFlash.transform.localPosition = new Vector3(0f, 0f, muzzleOffset + 0.12f);
-                muzzleFlash.transform.localScale = new Vector3(0.28f, 0.28f, 0.28f);
-                muzzleFlash.GetComponent<MeshRenderer>().sharedMaterial = FlashMat;
-                muzzleFlash.SetActive(false);
-            }
-        }
-
-        static Material ProjMat
-        {
-            get
-            {
-                if (projMat == null) projMat = new Material(Shader.Find("Standard")) { color = new Color(1f, 0.62f, 0.12f) };
-                return projMat;
-            }
-        }
-
-        static Material FlashMat
-        {
-            get
-            {
-                if (flashMat == null) flashMat = new Material(Shader.Find("Standard")) { color = new Color(1f, 0.92f, 0.5f) };
-                return flashMat;
-            }
         }
 
         /// <summary>按名称在层级中深度查找（支持模型放在容器节点下）。</summary>
@@ -88,12 +53,6 @@ namespace RoverHaven
 
         void Update()
         {
-            if (muzzleFlash != null && flashTimer > 0f)
-            {
-                flashTimer -= Time.deltaTime;
-                if (flashTimer <= 0f) muzzleFlash.SetActive(false);
-            }
-
             if (stats != null && stats.hp <= 0f) return;   // 车辆损毁，炮台离线
 
             var cfg = GameConfig.Combat;
@@ -143,25 +102,14 @@ namespace RoverHaven
 
         void Fire(Monster target, float damageAmount)
         {
-            if (muzzleFlash != null)
-            {
-                muzzleFlash.SetActive(true);
-                flashTimer = 0.06f;
-            }
-
             Vector3 origin = turretBarrel.position + turretBarrel.forward * muzzleOffset;
             AudioManager.PlayTurretShot(origin);
             Vector3 aimPoint = target.transform.position + Vector3.up * 0.8f;
             Vector3 dir = (aimPoint - origin).normalized;
 
-            var proj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Object.Destroy(proj.GetComponent<Collider>());
-            proj.name = "Projectile";
-            proj.transform.position = origin;
-            proj.transform.rotation = Quaternion.LookRotation(dir);
-            proj.transform.localScale = new Vector3(0.14f, 0.14f, 0.35f);
-            proj.GetComponent<MeshRenderer>().sharedMaterial = ProjMat;
-            proj.AddComponent<Projectile>().Launch(dir, GameConfig.Combat.projectileSpeed, damageAmount);
+            // 光效（可单独开关、对象池复用）：枪口闪光 + 子弹（含自发光预制体）
+            CombatVfx.SpawnMuzzleFlash(origin, dir);
+            CombatVfx.SpawnProjectile(origin, dir, GameConfig.Combat.projectileSpeed, damageAmount);
         }
     }
 }

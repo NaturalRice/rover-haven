@@ -48,6 +48,8 @@ MonoBehaviour:
     iconColor: {r: 0.85, g: 0.25, b: 0.3, a: 1}
     startBackpack: 3
     startBase: 6
+  backpackItemCapacity: 99
+  baseItemCapacity: 999
   gatherRange: 7
   channelSeconds: 1.5
   yieldPerGather: 3

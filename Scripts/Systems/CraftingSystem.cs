@@ -27,9 +27,20 @@ namespace RoverHaven
             player = gm != null ? gm.Player : FindObjectOfType<PlayerStats>();
         }
 
+        /// <summary>是否在车上（下车步行时禁止使用合成台）。</summary>
+        static bool InVehicle
+        {
+            get
+            {
+                var mode = PlayerModeController.Instance;
+                return mode == null || !mode.OnFoot;
+            }
+        }
+
         public bool CanCraft(int index)
         {
             if (player == null) return false;
+            if (!InVehicle) return false;   // 只有上车状态才可以使用合成台
             var recipes = GameConfig.Economy.recipes;
             if (index < 0 || index >= recipes.Count) return false;
 
@@ -37,8 +48,8 @@ namespace RoverHaven
             for (int i = 0; i < r.costs.Length; i++)
             {
                 if (r.costs[i].amount <= 0) continue;
-                var item = player.FindBackpackItem(EconomyConfig.Key(r.costs[i].type));
-                if (item == null || item.amount < r.costs[i].amount) return false;
+                // 耗材从背包 + 基地库存合并判断（上车状态统一使用逻辑）
+                if (player.TotalResource(EconomyConfig.Key(r.costs[i].type)) < r.costs[i].amount) return false;
             }
             return true;
         }
@@ -51,9 +62,10 @@ namespace RoverHaven
             for (int i = 0; i < r.costs.Length; i++)
             {
                 if (r.costs[i].amount <= 0) continue;
-                player.ConsumeResource(EconomyConfig.Key(r.costs[i].type), r.costs[i].amount);
+                player.ConsumeResourceAnywhere(EconomyConfig.Key(r.costs[i].type), r.costs[i].amount);
             }
-            player.AddResource(EconomyConfig.Key(r.result), r.resultAmount);
+            // 合成产出直接存入基地库存
+            player.AddToBase(EconomyConfig.Key(r.result), r.resultAmount);
             return true;
         }
 

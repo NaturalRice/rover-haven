@@ -39,6 +39,16 @@ namespace RoverHaven
         {
             if (vehicle == null || terrain == null || !terrain.IsReady) return;
 
+            // 只有下车步行状态才允许采集；在车上（或切换瞬间）禁止并取消采集
+            var mode = PlayerModeController.Instance;
+            if (mode == null || !mode.OnFoot)
+            {
+                if (Gathering) CancelGather();
+                Target = null;
+                IsWaterTarget = false;
+                return;
+            }
+
             FindTarget();
 
             var cfg = GameConfig.Economy;
@@ -108,7 +118,7 @@ namespace RoverHaven
             {
                 float ang = d * 45f * Mathf.Deg2Rad;
                 Vector3 q = p + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * cfg.waterProbeDistance;
-                if (q.x < 0f || q.z < 0f || q.x > terrain.WorldSize || q.z > terrain.WorldSize) continue;
+                if (!terrain.IsStreaming && (q.x < 0f || q.z < 0f || q.x > terrain.WorldSize || q.z > terrain.WorldSize)) continue;
                 if (terrain.SampleHeight(q) < terrain.WaterLevelY - cfg.waterDepthMargin) return true;
             }
             return false;
@@ -116,6 +126,8 @@ namespace RoverHaven
 
         public void TryStartGather()
         {
+            var mode = PlayerModeController.Instance;
+            if (mode == null || !mode.OnFoot) return;   // 上车状态禁止采集
             if (Gathering || (Target == null && !IsWaterTarget)) return;
             Gathering = true;
             channelTimer = 0f;

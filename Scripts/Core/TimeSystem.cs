@@ -81,11 +81,33 @@ namespace RoverHaven
             ApplyDayNight();
         }
 
+        // 原太阳弧线锚点：6 点日出、12 点正午、18 点日落（太阳方向/强度/颜色继续使用这条曲线，不变）
+        const float SunSunrise = 6f;
+        const float SunSunset = 18f;
+
+        /// <summary>环境光/天空渐变曲线的日出锚点：提前 ambientSunriseLead 小时（日出前就柔和抬升）。</summary>
+        float CurveSunrise => SunSunrise - Mathf.Max(0f, GameConfig.Settings.ambientSunriseLead);
+        /// <summary>环境光/天空渐变曲线的日落锚点：延后 ambientSunsetDelay 小时（下午保持明亮、黄昏再逐步变暗）。</summary>
+        float CurveSunset => SunSunset + Mathf.Max(0f, GameConfig.Settings.ambientSunsetDelay);
+
+        /// <summary>正弦昼夜波：日出锚点=0、锚点中点=1、日落锚点=0；窗口外恒为 0（夜晚保持原夜色值）。</summary>
+        static float DayWave(float h, float sunrise, float sunset)
+        {
+            float span = Mathf.Max(0.01f, sunset - sunrise);
+            return Mathf.Sin(Mathf.Clamp01((h - sunrise) / span) * Mathf.PI);
+        }
+
+        /// <summary>天空渐变颜色曲线（0=夜雾、1=日雾）：雾色/雾密度按此曲线过渡，时序与环境光曲线一致。</summary>
+        float SkyGradientCurve(float h) => DayWave(h, CurveSunrise, CurveSunset);
+
+        /// <summary>环境光强度曲线（0=夜环境光、1=日环境光）：日出阶段提前抬升、日落阶段延后衰减。</summary>
+        float AmbientIntensityCurve(float h) => DayWave(h, CurveSunrise, CurveSunset);
+
         void ApplyDayNight()
         {
             float h = HourOfDay;
-            // 6点日出、12点正午、18点日落
-            float daylight = Mathf.Clamp01(Mathf.Sin((h - 6f) / 12f * Mathf.PI));
+            // 太阳弧线（保持原样）：6点日出、12点正午、18点日落
+            float daylight = Mathf.Clamp01(Mathf.Sin((h - SunSunrise) / 12f * Mathf.PI));
 
             if (sun != null)
             {
@@ -95,12 +117,17 @@ namespace RoverHaven
                 sun.color = Color.Lerp(SunDawnColor, SunNoonColor, daylight);
             }
 
-            RenderSettings.ambientLight = Color.Lerp(NightAmbient, DayAmbient, daylight);
-            RenderSettings.fogColor = Color.Lerp(NightFog, DayFog, daylight);
-            RenderSettings.fogDensity = Mathf.Lerp(0.0036f, 0.0012f, daylight);
-            // 环境反射强度随昼夜因子收放：程序化天空盒的地面半球颜色恒定偏亮，其生成的默认反射探针
+            // 曲线 1：天空渐变颜色（雾色/雾密度）——与环境光时序对齐，清晨提前给天色、日落延后收暗
+            float skyCurve = SkyGradientCurve(h);
+            RenderSettings.fogColor = Color.Lerp(NightFog, DayFog, skyCurve);
+            RenderSettings.fogDensity = Mathf.Lerp(0.0036f, 0.0012f, skyCurve);
+
+            // 曲线 2：环境光强度——日出阶段提前抬升、日落阶段延后衰减（夜晚为 0 → 保持原 NightAmbient 不变）
+            float ambientCurve = AmbientIntensityCurve(h);
+            RenderSettings.ambientLight = Color.Lerp(NightAmbient, DayAmbient, ambientCurve);
+            // 环境反射强度跟随环境光曲线收放：程序化天空盒的地面半球颜色恒定偏亮，其生成的默认反射探针
             // 夜里依然明亮，会让地形等较光滑的表面在夜晚出现"反光发亮"。夜间压到 0.05，白天保持 1。
-            RenderSettings.reflectionIntensity = Mathf.Lerp(NightReflectionIntensity, 1f, daylight);
+            RenderSettings.reflectionIntensity = Mathf.Lerp(NightReflectionIntensity, 1f, ambientCurve);
         }
 
         void Save()

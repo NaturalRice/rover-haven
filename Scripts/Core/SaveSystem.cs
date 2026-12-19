@@ -53,6 +53,9 @@ namespace RoverHaven
             public List<PartSave> parts = new List<PartSave>();
             public float vehX, vehY, vehZ, vehHeading;
             public bool deployed;
+            // 玩家修改记录（区块流式加载）：已采集资源 + 玩家手动放置物体
+            public List<HarvestRecord> harvest = new List<HarvestRecord>();
+            public List<PlacedObjectRecord> placed = new List<PlacedObjectRecord>();
         }
 
         bool gameStarted;
@@ -138,6 +141,10 @@ namespace RoverHaven
                 foreach (var item in p.baseInventory) data.inventory.Add(new ItemSave { key = item.key, amount = item.amount });
                 foreach (var part in v.parts) data.parts.Add(new PartSave { name = part.displayName, level = part.level, durability = part.durability });
 
+                // 玩家修改记录（单独保存，区块本身不保存）
+                data.harvest = WorldModifications.ExportHarvest();
+                data.placed = WorldModifications.ExportPlaced();
+
                 File.WriteAllText(SavePath, JsonUtility.ToJson(data, true));
             }
             catch (Exception e)
@@ -204,6 +211,10 @@ namespace RoverHaven
 
             veh.ApplySavedState(new Vector3(data.vehX, data.vehY, data.vehZ), data.vehHeading);
             if (data.deployed && !veh.IsDeployed) veh.ToggleDeploy();
+
+            // 玩家修改记录：导入后重新应用到已加载区块（已采集节点 / 放置物体）
+            WorldModifications.Import(data.harvest, data.placed);
+            if (gm.Terrain != null) gm.Terrain.ReapplyModifications();
 
             Debug.Log("已载入存档：" + SavePath);
             return true;

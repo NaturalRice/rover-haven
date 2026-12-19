@@ -203,7 +203,9 @@ namespace RoverHaven
                     + (1f - cfg.lowSpeedSteerFactor) * Mathf.Clamp01(Mathf.Abs(speed) / Mathf.Max(0.01f, cfg.steerFullSpeedAt));
                 headingYaw += steer * steerSign * effTurn * speedFactor * dt;
             }
-            steerVisual = Mathf.MoveTowards(steerVisual, Mathf.Abs(steer) > 0.02f ? steer : 0f, dt * 5f);
+            // 转向输入只在车上（未锁定）时生效：下车/部署/损毁时前轮回正，A/D 不再带动前轮转向
+            float steerInput = inputLocked ? 0f : steer;
+            steerVisual = Mathf.MoveTowards(steerVisual, Mathf.Abs(steerInput) > 0.02f ? steerInput : 0f, dt * 5f);
 
             // 速度：W沿车头前进 / S倒车
             float targetSpeed = 0f;
@@ -217,8 +219,18 @@ namespace RoverHaven
             Vector3 candidate = transform.position + fwd * (speed * dt);
             bool pushed = WorldObstacles.PushOut(ref candidate, cfg.vehicleRadius);
             if (pushed) speed *= cfg.obstacleSpeedFactor;
-            candidate.x = Mathf.Clamp(candidate.x, 6f, terrain.WorldSize - 6f);
-            candidate.z = Mathf.Clamp(candidate.z, 6f, terrain.WorldSize - 6f);
+            if (terrain.IsStreaming)
+            {
+                // 流式无限模式：不再用 worldSize 裁剪，改为软坐标上限
+                float lim = terrain.SoftCoordinateLimit - 6f;
+                candidate.x = Mathf.Clamp(candidate.x, -lim, lim);
+                candidate.z = Mathf.Clamp(candidate.z, -lim, lim);
+            }
+            else
+            {
+                candidate.x = Mathf.Clamp(candidate.x, 6f, terrain.WorldSize - 6f);
+                candidate.z = Mathf.Clamp(candidate.z, 6f, terrain.WorldSize - 6f);
+            }
 
             float candY = terrain.SampleHeight(candidate);
             if (candY < terrain.WaterLevelY - cfg.deepWaterBlockDepth)

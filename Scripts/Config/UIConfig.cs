@@ -181,11 +181,13 @@ namespace RoverHaven
         public UIRectDef resourceTitle = new UIRectDef { x = 20f, y = 16f, width = 320f, height = 42f };
         public float resourceRowFirstY = 84f;
         public float resourceRowHeight = 80f;
-        public UIRectDef resIcon = new UIRectDef { x = 22f, y = 2f, width = 44f, height = 44f };
-        public UIRectDef resName = new UIRectDef { x = 80f, y = 8f, width = 200f, height = 34f };
-        public UIRectDef resAmountBackpack = new UIRectDef { x = 270f, y = 8f, width = 110f, height = 34f };
-        public UIRectDef resAmountBase = new UIRectDef { x = 300f, y = 8f, width = 178f, height = 34f };
-        public UIRectDef resUseBtn = new UIRectDef { x = 388f, y = 4f, width = 88f, height = 42f };
+        public UIRectDef resIcon = new UIRectDef { x = 14f, y = 2f, width = 40f, height = 40f };
+        public UIRectDef resName = new UIRectDef { x = 56f, y = 8f, width = 92f, height = 34f };
+        public UIRectDef resAmountBackpack = new UIRectDef { x = 148f, y = 8f, width = 58f, height = 34f };
+        public UIRectDef resAmountBase = new UIRectDef { x = 148f, y = 8f, width = 58f, height = 34f };
+        [Tooltip("行中间转移按钮（背包→基地库存 / 基地库存→背包）")]
+        public UIRectDef resTransferBtn = new UIRectDef { x = 222f, y = 4f, width = 94f, height = 42f };
+        public UIRectDef resUseBtn = new UIRectDef { x = 324f, y = 4f, width = 88f, height = 42f };
 
         [Header("合成台行")]
         public UIRectDef craftingTitle = new UIRectDef { x = 20f, y = 16f, width = 300f, height = 42f };

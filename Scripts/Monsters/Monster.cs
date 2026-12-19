@@ -188,8 +188,18 @@ namespace RoverHaven
 
             Vector3 candidate = transform.position + dir.normalized * (moveSpeed * speedFrac * Time.deltaTime);
             WorldObstacles.PushOut(ref candidate, monsters.monsterRadius);
-            candidate.x = Mathf.Clamp(candidate.x, 5f, terrain.WorldSize - 5f);
-            candidate.z = Mathf.Clamp(candidate.z, 5f, terrain.WorldSize - 5f);
+            if (terrain.IsStreaming)
+            {
+                // 流式无限模式：不再用 worldSize 裁剪，改为软坐标上限
+                float lim = terrain.SoftCoordinateLimit - 5f;
+                candidate.x = Mathf.Clamp(candidate.x, -lim, lim);
+                candidate.z = Mathf.Clamp(candidate.z, -lim, lim);
+            }
+            else
+            {
+                candidate.x = Mathf.Clamp(candidate.x, 5f, terrain.WorldSize - 5f);
+                candidate.z = Mathf.Clamp(candidate.z, 5f, terrain.WorldSize - 5f);
+            }
 
             // 不走入深水
             if (terrain.SampleHeight(candidate) < terrain.WaterLevelY - monsters.deepWaterMargin)

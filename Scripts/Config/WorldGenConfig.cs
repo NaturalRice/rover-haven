@@ -27,6 +27,20 @@ namespace RoverHaven
         [Tooltip("地形最大高度")] public float maxTerrainHeight = 90f;
         [Tooltip("水面高度")] public float waterLevel = 9f;
 
+        [Header("区块流式加载")]
+        [Tooltip("开启：按区块流式加载/卸载（以基地车为中心，无限世界：不受 worldSize 边界限制）；关闭：整张世界一次性生成（全量模式，保留 worldSize 边界）")]
+        public bool chunkStreaming = true;
+        [Tooltip("流式无限模式软坐标上限（米）：基地车坐标绝对值超过该值时限制位置并输出警告日志（防浮点精度抖动，不卡死游戏）")]
+        public float streamingSoftLimit = 20000f;
+        [Tooltip("区块边长（米）")] public float chunkSize = 128f;
+        [Tooltip("加载半径（区块数）：以基地车所在区块为中心，横纵距离 ≤ 该值的区块保持加载")]
+        public int loadRadius = 2;
+        [Tooltip("每次流式更新最多加载的区块数（防止一次性加载过多造成卡顿）")] public int maxChunkLoadsPerUpdate = 2;
+        [Tooltip("流式更新间隔（秒）")] public float chunkUpdateInterval = 0.25f;
+        [Tooltip("区块高度图分辨率（2^n+1；与 chunkSize 配合决定采样间距，同时作为高度采样网格）")]
+        public int chunkHeightmapResolution = 33;
+        [Tooltip("区块生态贴图分辨率（2 的幂）")] public int chunkAlphamapResolution = 32;
+
         [Header("生成密度")]
         [Tooltip("树/岩石投放尝试次数")] public int decorAttempts = 2600;
         [Tooltip("树数量上限")] public int maxTrees = 520;

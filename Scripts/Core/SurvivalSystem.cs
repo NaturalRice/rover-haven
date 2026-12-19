@@ -53,10 +53,27 @@ namespace RoverHaven
 
         // ---- 动作 ----
 
+        /// <summary>是否处于下车步行状态（步行时只能使用背包物品，不能执行基地车相关操作）。</summary>
+        static bool OnFoot
+        {
+            get
+            {
+                var mode = PlayerModeController.Instance;
+                return mode != null && mode.OnFoot;
+            }
+        }
+
+        /// <summary>消耗 1 个物品：步行时仅扣背包；上车时先扣背包、不足再扣基地库存（统一使用逻辑）。</summary>
+        bool Consume(string key, int count)
+        {
+            if (player == null) return false;
+            return OnFoot ? player.ConsumeResource(key, count) : player.ConsumeResourceAnywhere(key, count);
+        }
+
         public bool TryEat()
         {
             var cfg = GameConfig.Survival;
-            if (player == null || !player.ConsumeResource("food", 1)) return false;
+            if (!Consume("food", 1)) return false;
             Hunger = Mathf.Max(0f, Hunger - cfg.eatHungerReduction);
             return true;
         }
@@ -64,7 +81,7 @@ namespace RoverHaven
         public bool TryDrink()
         {
             var cfg = GameConfig.Survival;
-            if (player == null || !player.ConsumeResource("water", 1)) return false;
+            if (!Consume("water", 1)) return false;
             Thirst = Mathf.Max(0f, Thirst - cfg.drinkThirstReduction);
             return true;
         }
@@ -72,36 +89,38 @@ namespace RoverHaven
         public bool TryUseMedicine()
         {
             var cfg = GameConfig.Survival;
-            if (player == null || !player.ConsumeResource("medicine", 1)) return false;
+            if (!Consume("medicine", 1)) return false;
             player.hp = Mathf.Min(player.hpMax, player.hp + cfg.medicineHpRestore);
             return true;
         }
 
-        /// <summary>消耗1份背包燃料为基地车加注能量。</summary>
+        /// <summary>消耗1份燃料为基地车加注能量（仅上车状态可用；燃料可来自背包或基地库存）。</summary>
         public bool TryRefuelVehicle()
         {
+            if (OnFoot) return false;   // 下车不能执行基地车操作
             var gm = GameManager.Instance;
             var veh = gm != null ? gm.Vehicle : null;
             if (veh == null || player == null) return false;
 
             var stats = veh.GetComponent<VehicleStats>();
             if (stats == null || stats.fuel >= stats.fuelMax - 0.01f) return false;
-            if (!player.ConsumeResource("fuel", 1)) return false;
+            if (!Consume("fuel", 1)) return false;
 
             stats.fuel = Mathf.Min(stats.fuelMax, stats.fuel + GameConfig.Survival.vehicleFuelPerItem);
             return true;
         }
 
-        /// <summary>消耗钢材维修基地车：恢复血量与全部件耐久（血量归零时重新发动）。</summary>
+        /// <summary>消耗钢材维修基地车：恢复血量与全部件耐久（仅上车状态可用；钢材可来自背包或基地库存）。</summary>
         public bool TryRepairVehicle()
         {
+            if (OnFoot) return false;   // 下车不能执行基地车操作
             var gm = GameManager.Instance;
             var veh = gm != null ? gm.Vehicle : null;
             if (veh == null || player == null) return false;
 
             var stats = veh.GetComponent<VehicleStats>();
             if (stats == null || stats.hp >= stats.hpMax) return false;
-            if (!player.ConsumeResource("steel", GameConfig.Survival.repairSteelCost)) return false;
+            if (!Consume("steel", GameConfig.Survival.repairSteelCost)) return false;
 
             var cfg = GameConfig.Survival;
             stats.hp = Mathf.Min(stats.hpMax, stats.hp + cfg.repairHpRestore);

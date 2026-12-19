@@ -13,9 +13,11 @@ MonoBehaviour:
   m_Name: SystemConfig
   m_EditorClassIdentifier: 
   gameMinutesPerRealSecond: 1
-  newGameStartHour: 8
+  newGameStartHour: 5.5
   nightEndHour: 5.5
   nightStartHour: 19.5
+  ambientSunriseLead: 2.5
+  ambientSunsetDelay: 3
   autoSaveIntervalSeconds: 30
   cameraDefaultDistance: 26
   cameraMinDistance: 11

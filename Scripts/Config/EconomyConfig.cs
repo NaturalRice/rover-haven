@@ -48,6 +48,10 @@ namespace RoverHaven
             new ResourceDef { type = ResourceType.Medicine, displayName = "药品", iconColor = new Color(0.85f, 0.25f, 0.3f), startBackpack = 3,   startBase = 6 },
         };
 
+        [Header("库存容量（每种物品上限）")]
+        [Tooltip("背包内每种物品数量上限（采集/转移到背包时不超过该值）")] public int backpackItemCapacity = 99;
+        [Tooltip("基地库存内每种物品数量上限（合成产出/转移到基地时不超过该值）")] public int baseItemCapacity = 999;
+
         [Header("采集")]
         [Tooltip("采集判定半径（米）")] public float gatherRange = 7f;
         [Tooltip("采集通道时长（秒）")] public float channelSeconds = 1.5f;

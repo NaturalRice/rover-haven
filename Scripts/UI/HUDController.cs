@@ -61,6 +61,9 @@ namespace RoverHaven
         Button headlightBtn;
         Text headlightStateText;
 
+        // 右下合成台入口按钮（下车步行时禁用）
+        Button craftTabBtn;
+
         class PartRow
         {
             public Text Name;
@@ -76,6 +79,8 @@ namespace RoverHaven
             public Text Name;
             public Text Amount;
             public Button UseBtn;
+            public Button TransferBtn;
+            public HoldRepeatButton TransferHold;
             public string Key;
         }
 
@@ -359,7 +364,14 @@ namespace RoverHaven
 
             var btnCraft = UIBuilder.ButtonRect(panel, "BtnCraft", "合成台", ui.fontSizeTiny, UIBuilder.ButtonColor, UIBuilder.TextColor,
                 ui.btnCraft.FromTopAt(ui.btnCraft.y), skin != null ? skin.btnCraftSprite : null, IconButtonLabelArea(ui.btnCraft));
-            btnCraft.onClick.AddListener(() => TogglePanel(craftingPanel));
+            btnCraft.onClick.AddListener(() =>
+            {
+                // 只有上车状态才允许打开合成台
+                var m = PlayerModeController.Instance;
+                if (m != null && m.OnFoot) return;
+                TogglePanel(craftingPanel);
+            });
+            craftTabBtn = btnCraft;
 
             footBtn = UIBuilder.ButtonRect(panel, "BtnFoot", "下车行动", ui.fontSizeTiny, ui.btnFootColor, UIBuilder.TextColor,
                 ui.btnFoot.FromTopAt(ui.btnFoot.y), skin != null ? skin.btnFootSprite : null, IconButtonLabelArea(ui.btnFoot));
@@ -521,27 +533,38 @@ namespace RoverHaven
                 if (iconSprite != null) { icon.sprite = iconSprite; icon.color = Color.white; icon.preserveAspect = true; }
                 row.Name = UIBuilder.Label(slot, item.key + "Name", item.displayName, ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleLeft, ui.resName.FromTopAt(ui.resName.y));
 
-                if (backpackMode && IsConsumable(item.key))
-                {
-                    // 右侧对齐：使用按钮靠右，数量在其左侧
-                    float useX = slotW - ui.resUseBtn.width - 20f;
-                    float amtX = useX - 16f - ui.resAmountBackpack.width;
-                    row.Amount = UIBuilder.Label(slot, item.key + "Amt", item.amount.ToString(), ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleRight,
-                        UIBuilder.FromTop(amtX, ui.resAmountBackpack.y, ui.resAmountBackpack.width, ui.resAmountBackpack.height));
+                // 数量列（背包/基地库存统一位置）
+                var amtDef = backpackMode ? ui.resAmountBackpack : ui.resAmountBase;
+                row.Amount = UIBuilder.Label(slot, item.key + "Amt", item.amount.ToString(), ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleRight,
+                    amtDef.FromTopAt(amtDef.y));
 
-                    string useLabel = item.key == "fuel" ? "加注" : "使用";
-                    var useBtn = UIBuilder.ButtonRect(slot, item.key + "Use", useLabel, ui.fontSizeMedium, ui.btnUseColor, UIBuilder.TextColor,
-                        UIBuilder.FromTop(useX, ui.resUseBtn.y, ui.resUseBtn.width, ui.resUseBtn.height));
-                    string key = item.key;
+                string key = item.key;
+
+                // 行中间：转移按钮（点击转移 1 个；长按连续转移并逐渐加快）
+                var transferBtn = UIBuilder.ButtonRect(slot, objName + "_" + key + "Transfer",
+                    backpackMode ? "存入基地" : "存入背包", ui.fontSizeTiny, ui.btnUpgradeColor, UIBuilder.TextColor,
+                    ui.resTransferBtn.FromTopAt(ui.resTransferBtn.y));
+                var hold = transferBtn.gameObject.AddComponent<HoldRepeatButton>();
+                hold.onTrigger = () =>
+                {
+                    if (playerStats == null) return;
+                    // 下车步行时不能存取（基地不在身边）：按钮禁用 + 逻辑兜底
+                    if (PlayerModeController.Instance != null && PlayerModeController.Instance.OnFoot) return;
+                    if (backpackMode) playerStats.TransferBackpackToBase(key);
+                    else playerStats.TransferBaseToBackpack(key);
+                };
+                row.TransferBtn = transferBtn;
+                row.TransferHold = hold;
+
+                // 右侧：消耗品使用按钮（背包与基地库存共用；显隐/可用性由 UpdateUseButtons 按状态控制）
+                if (IsConsumable(key))
+                {
+                    string useLabel = key == "fuel" ? "加注" : "使用";
+                    var useBtn = UIBuilder.ButtonRect(slot, objName + "_" + key + "Use", useLabel, ui.fontSizeMedium, ui.btnUseColor, UIBuilder.TextColor,
+                        ui.resUseBtn.FromTopAt(ui.resUseBtn.y));
                     useBtn.onClick.AddListener(() => OnUseResource(key));
                     row.Key = key;
                     row.UseBtn = useBtn;
-                }
-                else
-                {
-                    float amtX = slotW - ui.resAmountBase.width - 20f;
-                    row.Amount = UIBuilder.Label(slot, item.key + "Amt", item.amount.ToString(), ui.fontSizeLarge, UIBuilder.TextColor, TextAnchor.MiddleRight,
-                        UIBuilder.FromTop(amtX, ui.resAmountBase.y, ui.resAmountBase.width, ui.resAmountBase.height));
                 }
 
                 rows.Add(row);
@@ -757,7 +780,8 @@ namespace RoverHaven
                 if (repairBtn != null)
                 {
                     repairBtn.gameObject.SetActive(damaged);
-                    repairBtn.interactable = gm.Survival != null;
+                    // 下车步行时不能执行基地车相关操作（修车）
+                    repairBtn.interactable = gm.Survival != null && !(PlayerModeController.Instance != null && PlayerModeController.Instance.OnFoot);
                 }
 
                 if (vehicleStats.hp < prevVehicleHp) vehDmgFlashTimer = 0.35f;
@@ -795,7 +819,9 @@ namespace RoverHaven
             var gathering = gm.Gathering;
             if (gathering != null && gatherPrompt != null)
             {
-                bool show = gathering.Gathering || gathering.Target != null || gathering.IsWaterTarget;
+                // 只有下车步行状态才允许采集（在车上不显示采集提示）
+                bool gatherOnFoot = PlayerModeController.Instance != null && PlayerModeController.Instance.OnFoot;
+                bool show = gatherOnFoot && (gathering.Gathering || gathering.Target != null || gathering.IsWaterTarget);
                 gatherPrompt.SetActive(show);
                 if (show)
                 {
@@ -837,30 +863,60 @@ namespace RoverHaven
             if (deployBtn != null)
                 deployBtn.interactable = veh != null && Mathf.Abs(veh.Speed) < GameConfig.Vehicle.deployMaxSpeed && !(mode != null && mode.OnFoot);
 
+            // 合成台入口：只有上车状态可用；下车时禁用并关闭已打开的合成台面板
+            bool onFootNow = mode != null && mode.OnFoot;
+            if (craftTabBtn != null) craftTabBtn.interactable = !onFootNow;
+            if (onFootNow && craftingPanel != null && craftingPanel.activeSelf) craftingPanel.SetActive(false);
+
             if (craftBtns.Count > 0)
             {
                 var cs = CraftingSystem.Instance;
                 for (int i = 0; i < craftBtns.Count; i++)
-                    craftBtns[i].interactable = cs != null && cs.CanCraft(i);
+                    craftBtns[i].interactable = !onFootNow && cs != null && cs.CanCraft(i);
             }
         }
 
-        /// <summary>按当前状态刷新背包各消耗品行的「使用/加注」按钮显隐。</summary>
+        /// <summary>按当前状态刷新背包/基地库存各消耗品行的「使用/加注」按钮显隐：
+        /// 下车步行只能用背包内物品（加注燃料属于基地车操作，禁用）；基地库存物品仅上车状态可用。
+        /// 同时刷新行中间的「存入基地 / 存入背包」转移按钮：下车步行时全部禁用（基地不在身边）。</summary>
         void UpdateUseButtons()
         {
+            bool onFoot = PlayerModeController.Instance != null && PlayerModeController.Instance.OnFoot;
+
             for (int i = 0; i < backpackRows.Count; i++)
             {
                 var row = backpackRows[i];
+                UpdateTransferButton(row, !onFoot);
                 if (row.UseBtn == null) continue;
-                bool show = ShouldShowUseButton(row.Key);
+                bool show = ShouldShowUseButton(row.Key) && (!onFoot || row.Key != "fuel");
                 if (row.UseBtn.gameObject.activeSelf != show) row.UseBtn.gameObject.SetActive(show);
             }
+
+            for (int i = 0; i < inventoryRows.Count; i++)
+            {
+                var row = inventoryRows[i];
+                UpdateTransferButton(row, !onFoot);
+                if (row.UseBtn == null) continue;
+                bool show = !onFoot && ShouldShowUseButton(row.Key);
+                if (row.UseBtn.gameObject.activeSelf != show) row.UseBtn.gameObject.SetActive(show);
+            }
+        }
+
+        /// <summary>转移按钮可用性：仅上车状态可点（禁用时同时停掉长按连发组件）。</summary>
+        static void UpdateTransferButton(ResourceRow row, bool interactable)
+        {
+            if (row == null) return;
+            if (row.TransferBtn != null && row.TransferBtn.interactable != interactable)
+                row.TransferBtn.interactable = interactable;
+            if (row.TransferHold != null && row.TransferHold.enabled != interactable)
+                row.TransferHold.enabled = interactable;   // 禁用后不再响应按下/长按（并自动停止当前连发）
         }
 
         void UpdatePartRows()
         {
             if (vehicleStats == null) return;
             var up = VehicleUpgradeSystem.Instance;
+            bool onFoot = PlayerModeController.Instance != null && PlayerModeController.Instance.OnFoot;
             for (int i = 0; i < partRows.Count && i < vehicleStats.parts.Count; i++)
             {
                 var part = vehicleStats.parts[i];
@@ -871,7 +927,7 @@ namespace RoverHaven
                 if (up != null)
                 {
                     row.CostText.text = up.GetCostText(i) + "    " + up.GetEffectText(i);
-                    row.UpgradeBtn.interactable = up.CanUpgrade(i);
+                    row.UpgradeBtn.interactable = !onFoot && up.CanUpgrade(i);
                 }
             }
 
@@ -882,6 +938,8 @@ namespace RoverHaven
                 headlightStateText.text = on ? "已开启" : "已关闭";
                 headlightStateText.color = on ? GameConfig.UI.statusTextColor : UIBuilder.TextDimColor;
             }
+            // 下车步行时不能执行基地车操作（开关灯）
+            if (headlightBtn != null) headlightBtn.interactable = !onFoot;
         }
 
         void UpdateResourceRows(List<ResourceRow> rows, List<ResourceItem> items)

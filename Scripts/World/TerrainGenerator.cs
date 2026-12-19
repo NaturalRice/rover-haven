@@ -9,6 +9,9 @@ namespace RoverHaven
     /// - 湿度×温度双噪声生态：草原、沙漠、雪原、山地岩壁、雪山顶、岸滩
     /// - 灰盒装饰：树木、岩石、废墟城市建筑（注册为圆形障碍并静态合批）
     /// - 资源节点：树木=木材、岩石=石材、废墟=钢材、浆果丛=食物、燃料桶=燃料、医疗箱=药品
+    /// - 区块流式加载（WorldGenConfig.chunkStreaming）：以基地车为中心按区块加载/卸载地形与装饰；
+    ///   区块离开范围不保存，再次进入用同一世界种子 + 区块种子重新生成；玩家修改记录（WorldModifications）
+    ///   单独保存并在区块加载时修正生成结果。关闭 chunkStreaming 则回到整张世界一次性生成的全量模式。
     /// 尺寸/密度/节点参数见 Resources/Configs/WorldGenConfig（GameConfig.World）。
     /// </summary>
     [DefaultExecutionOrder(-60)]
@@ -37,6 +40,68 @@ namespace RoverHaven
         /// <summary>装饰物距离剔除器（首次生成树木时创建）。</summary>
         DecorCuller decorCuller;
 
+        // ---- 区块流式加载 ----
+
+        class ChunkInfo
+        {
+            public int cx, cz;
+            public GameObject root;
+            public Terrain terrain;
+            public TerrainData data;
+            public List<WorldObstacles.Obstacle> obstacles = new List<WorldObstacles.Obstacle>();
+            public List<ResourceNode> nodes = new List<ResourceNode>();
+        }
+
+        class ChunkTerrainPoolItem
+        {
+            public Terrain terrain;
+            public TerrainData data;
+        }
+
+        readonly Dictionary<long, ChunkInfo> chunks = new Dictionary<long, ChunkInfo>();
+        // 区块地形对象池：TerrainData 的 alphamap 内部纹理（SplatAlpha）在 Destroy(TerrainData) 后不会释放，
+        // 因此卸载时复用 Terrain + TerrainData，而不是反复新建/销毁（否则纹理会随往返次数持续增长）。
+        readonly Stack<ChunkTerrainPoolItem> terrainPool = new Stack<ChunkTerrainPoolItem>();
+        bool streaming;                 // 当前运行模式：true=区块流式（无限世界），false=整图全量（worldSize 边界）
+        int worldSeed;
+        int chunkCountX, chunkCountZ;   // 仅整图模式/调试用；流式无限模式为 0（表示无边界）
+        float streamTimer;
+        float lastSoftLimitWarnTime;
+        Transform waterTransform;
+        Vector3 cachedSpawnPoint;
+        bool hasNoiseCity;
+        Vector3 fallbackCityCenter;
+        TerrainLayer[] cachedTerrainLayers;
+        List<Vector3> activeFootprints;   // PlaceBuilding 当前写入的占地图（整图模式=cityFootprints，区块模式=当前区块）
+        Material gmTrunkMat, gmCanopyMat, gmRockMat, gmBuildingMat, gmBuildingDarkMat, gmBushMat, gmBerryMat, gmBarrelMat, gmMedCrateMat, gmMedStripeMat;
+
+        /// <summary>当前已加载区块数（调试/性能测试用）。</summary>
+        public int LoadedChunkCount => chunks.Count;
+        public int TotalChunkLoads { get; private set; }
+        public int TotalChunkUnloads { get; private set; }
+        /// <summary>最近一次区块生成耗时（毫秒，性能测试用）。</summary>
+        public float LastChunkGenerateMs { get; private set; }
+        public bool IsStreaming => streaming;
+        public int ChunkCountX => chunkCountX;
+        public int ChunkCountZ => chunkCountZ;
+
+        /// <summary>流式无限模式软坐标上限（米）；整图模式为 0（不使用软上限，沿用 worldSize 边界）。</summary>
+        public float SoftCoordinateLimit => streaming ? Mathf.Max(1000f, GameConfig.World.streamingSoftLimit) : 0f;
+
+        /// <summary>区块流式统计（性能测试清单用）：区块/节点/障碍/剔除器计数。</summary>
+        public string DebugStreamingStats()
+        {
+            int chunkNodes = 0;
+            foreach (var c in chunks.Values) chunkNodes += c.nodes.Count;
+            int enabledObs = 0;
+            var obs = WorldObstacles.All;
+            for (int i = 0; i < obs.Count; i++) if (obs[i].Enabled) enabledObs++;
+            string chunkText = streaming ? $"{chunks.Count}(inf)" : $"{chunks.Count}/{chunkCountX * chunkCountZ}";
+            return $"streaming={streaming} chunks={chunkText} loads={TotalChunkLoads} unloads={TotalChunkUnloads} " +
+                   $"chunkNodes={chunkNodes} resourceNodes={ResourceNode.All.Count} obstacles={obs.Count}(enabled {enabledObs}) " +
+                   $"cullerItems={(decorCuller != null ? decorCuller.TotalCount : 0)} harvestRecords={WorldModifications.HarvestCount} placedRecords={WorldModifications.PlacedCount}";
+        }
+
         // 配置便捷读取（沿用原字段名）：尺寸/密度见 Resources/Configs/WorldGenConfig
         int worldSize => GameConfig.World.worldSize;
         float waterLevel => GameConfig.World.waterLevel;
@@ -61,9 +126,53 @@ namespace RoverHaven
             Generate(seed);
         }
 
+        void Update()
+        {
+            if (!IsReady || !streaming) return;
+            CheckSoftCoordinateLimit();   // 浮点精度防护：超出软上限则限位 + 警告（限频）
+            var cfg = GameConfig.World;
+            streamTimer += Time.unscaledDeltaTime;
+            if (streamTimer < Mathf.Max(0.05f, cfg.chunkUpdateInterval)) return;
+            streamTimer = 0f;
+            UpdateStreaming(StreamCenter(), false);
+        }
+
+        /// <summary>浮点精度防护：流式无限模式下基地车坐标超过软上限（±streamingSoftLimit）时，
+        /// 把车钳回边界内并输出警告日志（限频 3 秒），防止坐标无限增长导致位移/碰撞抖动；不直接卡死游戏。</summary>
+        void CheckSoftCoordinateLimit()
+        {
+            var gm = GameManager.Instance;
+            if (gm == null || gm.Vehicle == null) return;
+            float limit = SoftCoordinateLimit;
+            if (limit <= 0f) return;
+            Vector3 p = gm.Vehicle.transform.position;
+            if (Mathf.Abs(p.x) <= limit && Mathf.Abs(p.z) <= limit) return;
+
+            p.x = Mathf.Clamp(p.x, -limit, limit);
+            p.z = Mathf.Clamp(p.z, -limit, limit);
+            gm.Vehicle.transform.position = p;
+
+            if (Time.unscaledTime - lastSoftLimitWarnTime >= 3f)
+            {
+                lastSoftLimitWarnTime = Time.unscaledTime;
+                Debug.LogWarning($"[TerrainGenerator] 基地车坐标超过流式软上限 ±{limit:F0} m（x={p.x:F0}, z={p.z:F0}）：已限制位置，避免浮点精度导致的位移/碰撞抖动。可在 WorldGenConfig.streamingSoftLimit 调整。");
+            }
+        }
+
+        /// <summary>流式加载中心：玩家基地车（步行时仍以基地车为中心，符合"以基地车为中心"的流式加载）。</summary>
+        Vector3 StreamCenter()
+        {
+            var gm = GameManager.Instance;
+            if (gm != null && gm.Vehicle != null) return gm.Vehicle.transform.position;
+            var mode = PlayerModeController.Instance;
+            if (mode != null) return mode.ActivePosition;
+            return cachedSpawnPoint;
+        }
+
         public void Generate(int seed)
         {
             IsReady = false;
+            worldSeed = seed;
             rng = new System.Random(seed);
             offElev = RandomOffset();
             offMtn = RandomOffset();
@@ -74,18 +183,43 @@ namespace RoverHaven
             offCity = RandomOffset();
             offDetail = RandomOffset();
 
+            CleanupWorldObjects();
             WorldObstacles.Clear();
             cityFootprints.Clear();
+            WorldModifications.Clear();
+            streamTimer = 0f;
 
-            BuildHeightmap();
-            BuildAlphamap();
-            BuildWater();
-            ScatterDecor();
-            BuildCity();
-            PaintCityConcrete();   // 按实际建筑位置铺水泥地（噪声蒙版不足以覆盖兜底建城）
-            ScatterProps();
+            var wcfg = GameConfig.World;
+            streaming = wcfg.chunkStreaming;
 
-            IsReady = true;
+            if (streaming)
+            {
+                // 流式无限模式：不设世界边界（chunkCountX/Z = 0 表示无边界），可在任意方向无限生成区块
+                chunkCountX = 0;
+                chunkCountZ = 0;
+                EnsureSharedMaterials();
+                ComputeCityFallback();
+                ComputeChunkSpawnPoint();
+                BuildWater();
+                UpdateStreaming(cachedSpawnPoint, true);   // 初始加载出生点周围区块（一次性）
+                // 出生点若落在障碍（树/岩石）内，推出到空地
+                var sp = cachedSpawnPoint;
+                WorldObstacles.PushOut(ref sp, 4f);
+                sp.y = SampleHeight(sp);
+                cachedSpawnPoint = sp;
+                IsReady = true;
+            }
+            else
+            {
+                BuildHeightmap();
+                BuildAlphamap();
+                BuildWater();
+                ScatterDecor();
+                BuildCity();
+                PaintCityConcrete();   // 按实际建筑位置铺水泥地（噪声蒙版不足以覆盖兜底建城）
+                ScatterProps();
+                IsReady = true;
+            }
         }
 
         /// <summary>已放置建筑的占地（x, z, 半径），供水泥地铺装使用。</summary>
@@ -223,12 +357,39 @@ namespace RoverHaven
         {
             var cfg = GameConfig.World;
             int res = cfg.alphamapResolution;
+            data.terrainLayers = GetTerrainLayers();
+
+            float[,,] alphas = new float[res, res, 6];
+            for (int z = 0; z < res; z++)
+            {
+                float nz = z / (float)(res - 1);
+                for (int x = 0; x < res; x++)
+                {
+                    float nx = x / (float)(res - 1);
+                    float h = HeightAt(nx, nz);
+                    ComputeEcoWeights(nx, nz, h, out float wGrass, out float wDesert, out float wRock, out float wSnow, out float wDirt, out float wConcrete);
+                    alphas[z, x, 0] = wGrass;
+                    alphas[z, x, 1] = wDesert;
+                    alphas[z, x, 2] = wRock;
+                    alphas[z, x, 3] = wSnow;
+                    alphas[z, x, 4] = wDirt;
+                    alphas[z, x, 5] = wConcrete;
+                }
+            }
+            data.SetAlphamaps(0, 0, alphas);
+        }
+
+        /// <summary>六层地形层（美术 PBR TerrainLayer 优先，缺失时回退程序化纯色层）。缓存复用。</summary>
+        TerrainLayer[] GetTerrainLayers()
+        {
+            if (cachedTerrainLayers != null) return cachedTerrainLayers;
 
             // 地形层优先用美术 PBR 资产（Resources/TerrainLayers，含 albedo/normal/mask）；
             // 缺失时回退程序化纯色层，保证永远可运行。
             // 注意：Unity 地形不使用普通材质，必须用 TerrainLayer。
             string[] names = { "grass", "desert", "rock", "snow", "dirt", "concrete" };
-            float[] tiles = { 21f, 26f, 19f, 30f, 23f, 14f };
+            // 平铺尺寸取 chunkSize(128) 的约数，保证区块之间纹理平铺连续（无接缝）
+            float[] tiles = { 16f, 32f, 16f, 32f, 16f, 16f };
             Color[] fa = { GrassColor, SandColor, RockColor, SnowColor, DirtColor, new Color(0.45f, 0.45f, 0.46f) };
             Color[] fb = { Grass2Color, SandColor * 0.92f, RockColor * 0.9f, SnowColor * 0.96f, DirtColor * 0.9f, new Color(0.40f, 0.40f, 0.41f) };
             var layers = new TerrainLayer[6];
@@ -241,50 +402,40 @@ namespace RoverHaven
                 l.tileSize = new Vector2(tiles[i], tiles[i]);
                 layers[i] = l;
             }
-            data.terrainLayers = layers;
+            cachedTerrainLayers = layers;
+            return layers;
+        }
 
-            float[,,] alphas = new float[res, res, 6];
-            for (int z = 0; z < res; z++)
-            {
-                float nz = z / (float)(res - 1);
-                for (int x = 0; x < res; x++)
-                {
-                    float nx = x / (float)(res - 1);
-                    float h = HeightAt(nx, nz);
-                    float moist = Fbm01(nx * 2.8f, nz * 2.8f, offMoist, 3);
-                    float temp = Fbm01(nx * 1.9f, nz * 1.9f, offTemp, 3);
+        /// <summary>按归一化坐标 (nx,nz) 与高度 h 计算六层生态权重（整图/区块生态贴图共用）。</summary>
+        void ComputeEcoWeights(float nx, float nz, float h, out float wGrass, out float wDesert, out float wRock, out float wSnow, out float wDirt, out float wConcrete)
+        {
+            var cfg = GameConfig.World;
+            float moist = Fbm01(nx * 2.8f, nz * 2.8f, offMoist, 3);
+            float temp = Fbm01(nx * 1.9f, nz * 1.9f, offTemp, 3);
 
-                    // 废墟城市水泥地：与 BuildCity 使用同一城市噪声场，地面铺装与建筑分布一致
-                    float city = Fbm01(nx * 1.3f, nz * 1.3f, offCity, 3);
-                    float wConcrete = Smooth01((city - 0.66f) / 0.08f)
-                        * Smooth01((34f - h) / 6f)
-                        * Smooth01((h - (cfg.waterLevel + 3f)) / 3f);
+            // 废墟城市水泥地：与 BuildCity 使用同一城市噪声场，地面铺装与建筑分布一致
+            float city = Fbm01(nx * 1.3f, nz * 1.3f, offCity, 3);
+            wConcrete = Smooth01((city - 0.66f) / 0.08f)
+                * Smooth01((34f - h) / 6f)
+                * Smooth01((h - (cfg.waterLevel + 3f)) / 3f);
 
-                    // 沙漠：干且热
-                    float wDesert = Smooth01((0.40f - moist) / 0.10f) * Smooth01((temp - 0.42f) / 0.12f);
-                    // 寒地雪原 / 高海拔雪顶
-                    float wSnow = Mathf.Max(Smooth01((0.34f - temp) / 0.10f), Smooth01((h - 58f) / 10f));
-                    wConcrete *= 1f - wSnow;
-                    // 山地岩壁
-                    float wRock = Smooth01((h - 40f) / 12f) * (1f - wSnow) * (1f - wConcrete);
-                    // 岸滩沙
-                    float wShore = Smooth01((cfg.waterLevel + 2.4f - h) / 1.7f) * (1f - wSnow) * (1f - wConcrete);
-                    // 草原裸土斑
-                    float wDirt = Smooth01((Fbm01(nx * 9f, nz * 9f, offDetail, 2) - 0.60f) / 0.14f)
-                        * (1f - wDesert) * (1f - wSnow) * (1f - wRock) * (1f - wConcrete);
+            // 沙漠：干且热
+            wDesert = Smooth01((0.40f - moist) / 0.10f) * Smooth01((temp - 0.42f) / 0.12f);
+            // 寒地雪原 / 高海拔雪顶
+            wSnow = Mathf.Max(Smooth01((0.34f - temp) / 0.10f), Smooth01((h - 58f) / 10f));
+            wConcrete *= 1f - wSnow;
+            // 山地岩壁
+            wRock = Smooth01((h - 40f) / 12f) * (1f - wSnow) * (1f - wConcrete);
+            // 岸滩沙
+            float wShore = Smooth01((cfg.waterLevel + 2.4f - h) / 1.7f) * (1f - wSnow) * (1f - wConcrete);
+            // 草原裸土斑
+            wDirt = Smooth01((Fbm01(nx * 9f, nz * 9f, offDetail, 2) - 0.60f) / 0.14f)
+                * (1f - wDesert) * (1f - wSnow) * (1f - wRock) * (1f - wConcrete);
 
-                    float wGrass = 1f - wDesert - wSnow - wRock - wShore - wDirt - wConcrete;
-                    if (wGrass < 0f) wGrass = 0f;
+            wGrass = 1f - wDesert - wSnow - wRock - wShore - wDirt - wConcrete;
+            if (wGrass < 0f) wGrass = 0f;
 
-                    alphas[z, x, 0] = wGrass;
-                    alphas[z, x, 1] = Mathf.Clamp01(wDesert + wShore * 0.9f);
-                    alphas[z, x, 2] = wRock;
-                    alphas[z, x, 3] = wSnow;
-                    alphas[z, x, 4] = wDirt;
-                    alphas[z, x, 5] = wConcrete;
-                }
-            }
-            data.SetAlphamaps(0, 0, alphas);
+            wDesert = Mathf.Clamp01(wDesert + wShore * 0.9f);
         }
 
         Texture2D MakeSplatTexture(Color a, Color b, int seedVariant)
@@ -314,8 +465,18 @@ namespace RoverHaven
             water.name = "Water";
             Object.Destroy(water.GetComponent<MeshCollider>());
             water.transform.SetParent(transform, false);
-            water.transform.localPosition = new Vector3(cfg.worldSize * 0.5f, cfg.waterLevel, cfg.worldSize * 0.5f);
-            water.transform.localScale = new Vector3(cfg.worldSize / 10f, 1f, cfg.worldSize / 10f);
+            waterTransform = water.transform;
+            if (streaming)
+            {
+                // 流式无限模式：水面跟随基地车（在 UpdateStreaming 中更新位置），跨度 2×worldSize 覆盖加载半径外可见范围
+                water.transform.localPosition = new Vector3(cachedSpawnPoint.x, cfg.waterLevel, cachedSpawnPoint.z);
+                water.transform.localScale = new Vector3(cfg.worldSize / 5f, 1f, cfg.worldSize / 5f);
+            }
+            else
+            {
+                water.transform.localPosition = new Vector3(cfg.worldSize * 0.5f, cfg.waterLevel, cfg.worldSize * 0.5f);
+                water.transform.localScale = new Vector3(cfg.worldSize / 10f, 1f, cfg.worldSize / 10f);
+            }
 
             var mat = new Material(Shader.Find("Standard"));
             mat.color = new Color(0.18f, 0.38f, 0.55f, 0.62f);
@@ -342,9 +503,10 @@ namespace RoverHaven
             var decorRoot = new GameObject("Decor");
             decorRoot.transform.SetParent(transform, false);
 
-            Material trunkMat = MakeMat(new Color(0.36f, 0.27f, 0.18f));
-            Material canopyMat = MakeMat(new Color(0.16f, 0.34f, 0.15f));
-            Material rockMat = MakeMat(new Color(0.44f, 0.45f, 0.48f));
+            EnsureSharedMaterials();
+            Material trunkMat = gmTrunkMat;
+            Material canopyMat = gmCanopyMat;
+            Material rockMat = gmRockMat;
 
             var wcfg = GameConfig.World;
             int trees = 0, rocks = 0;
@@ -609,8 +771,10 @@ namespace RoverHaven
             var cityRoot = new GameObject("RuinedCity");
             cityRoot.transform.SetParent(transform, false);
 
-            Material buildingMat = MakeMat(new Color(0.40f, 0.41f, 0.44f));
-            Material buildingDarkMat = MakeMat(new Color(0.30f, 0.31f, 0.34f));
+            EnsureSharedMaterials();
+            Material buildingMat = gmBuildingMat;
+            Material buildingDarkMat = gmBuildingDarkMat;
+            activeFootprints = cityFootprints;
 
             int built = 0;
             var wcfg = GameConfig.World;
@@ -705,8 +869,8 @@ namespace RoverHaven
                 if (bGo != null)
                 {
                     var buildingObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), radius);
-                    // 记录占地：建筑半径 + 6m 铺水泥地
-                    cityFootprints.Add(new Vector3(p.x, p.z, radius + 6f));
+                    // 记录占地：建筑半径 + 6m 铺水泥地（整图模式写 cityFootprints，区块模式写当前区块占地图）
+                    if (activeFootprints != null) activeFootprints.Add(new Vector3(p.x, p.z, radius + 6f));
 
                     // 资源节点：废墟钢材（建筑保留，采尽后等待刷新）；采集距离按障碍半径扩展
                     var node = bGo.AddComponent<ResourceNode>();
@@ -738,7 +902,7 @@ namespace RoverHaven
                 Object.Destroy(b.GetComponent<Collider>());
 
                 var buildingObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), Mathf.Max(sx, sz) * 0.62f);
-                cityFootprints.Add(new Vector3(p.x, p.z, Mathf.Max(sx, sz) * 0.62f + 6f));
+                if (activeFootprints != null) activeFootprints.Add(new Vector3(p.x, p.z, Mathf.Max(sx, sz) * 0.62f + 6f));
 
                 var node = b.AddComponent<ResourceNode>();
                 node.Init(ResourceType.Steel, amt, def.respawnGameHours, def.hideWhenDepleted, Mathf.Max(sx, sz) * 0.62f);
@@ -750,6 +914,7 @@ namespace RoverHaven
 
         void SpawnMedCrate(Vector3 p, float h, Transform parent, float buildingHalfWidth)
         {
+            EnsureSharedMaterials();
             // 放在建筑外围（体积之外8米），避免被建筑节点的扩展采集距离遮蔽
             float offset = buildingHalfWidth * 0.5f + 8f;
             Vector3 cp = new Vector3(p.x + offset, h, p.z + (float)rng.NextDouble() * 8f - 4f);
@@ -780,7 +945,7 @@ namespace RoverHaven
                 crate.transform.localPosition = cp;
                 crate.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
                 crate.transform.localScale = new Vector3(0.7f, 0.7f, 0.7f);
-                crate.GetComponent<MeshRenderer>().sharedMaterial = MakeMat(new Color(0.92f, 0.92f, 0.94f));
+                crate.GetComponent<MeshRenderer>().sharedMaterial = gmMedCrateMat;
                 crate.isStatic = true;
                 Object.Destroy(crate.GetComponent<Collider>());
 
@@ -790,7 +955,7 @@ namespace RoverHaven
                 stripe.transform.localPosition = new Vector3(0f, 0.02f, 0f);
                 stripe.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
                 stripe.transform.localScale = new Vector3(1.02f, 0.22f, 1.02f);
-                stripe.GetComponent<MeshRenderer>().sharedMaterial = MakeMat(new Color(0.85f, 0.15f, 0.2f));
+                stripe.GetComponent<MeshRenderer>().sharedMaterial = gmMedStripeMat;
                 stripe.isStatic = true;
                 Object.Destroy(stripe.GetComponent<Collider>());
 
@@ -809,9 +974,10 @@ namespace RoverHaven
             var propsRoot = new GameObject("Props");
             propsRoot.transform.SetParent(transform, false);
 
-            Material bushMat = MakeMat(new Color(0.13f, 0.30f, 0.13f));
-            Material berryMat = MakeMat(new Color(0.75f, 0.18f, 0.20f));
-            Material barrelMat = MakeMat(new Color(0.80f, 0.35f, 0.10f));
+            EnsureSharedMaterials();
+            Material bushMat = gmBushMat;
+            Material berryMat = gmBerryMat;
+            Material barrelMat = gmBarrelMat;
 
             var pcfg = GameConfig.World;
             int bushes = 0, barrels = 0;
@@ -925,10 +1091,645 @@ namespace RoverHaven
             return m;
         }
 
+        // ================= 区块流式加载 =================
+
+        static long ChunkKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
+
+        /// <summary>区块种子：世界种子 + 区块坐标 → 同一区块每次重新生成结果完全一致。</summary>
+        int ChunkSeed(int cx, int cz)
+        {
+            unchecked
+            {
+                int h = worldSeed;
+                h = h * 73856093 ^ cx * 19349663 ^ cz * 83492791;
+                h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+                return h;
+            }
+        }
+
+        Material EnsureMat(ref Material field, Color c)
+        {
+            if (field == null)
+            {
+                field = new Material(Shader.Find("Standard"));
+                field.color = c;
+            }
+            return field;
+        }
+
+        /// <summary>共享材质（整图/区块模式共用，避免每个区块重复创建材质造成泄漏）。</summary>
+        void EnsureSharedMaterials()
+        {
+            EnsureMat(ref gmTrunkMat, new Color(0.36f, 0.27f, 0.18f));
+            EnsureMat(ref gmCanopyMat, new Color(0.16f, 0.34f, 0.15f));
+            EnsureMat(ref gmRockMat, new Color(0.44f, 0.45f, 0.48f));
+            EnsureMat(ref gmBuildingMat, new Color(0.40f, 0.41f, 0.44f));
+            EnsureMat(ref gmBuildingDarkMat, new Color(0.30f, 0.31f, 0.34f));
+            EnsureMat(ref gmBushMat, new Color(0.13f, 0.30f, 0.13f));
+            EnsureMat(ref gmBerryMat, new Color(0.75f, 0.18f, 0.20f));
+            EnsureMat(ref gmBarrelMat, new Color(0.80f, 0.35f, 0.10f));
+            EnsureMat(ref gmMedCrateMat, new Color(0.92f, 0.92f, 0.94f));
+            EnsureMat(ref gmMedStripeMat, new Color(0.85f, 0.15f, 0.2f));
+        }
+
+        /// <summary>预先扫描全局 26m 格点：判断噪声城市是否存在；不存在时记录确定性最佳兜底城市中心。</summary>
+        void ComputeCityFallback()
+        {
+            const int cell = 26;
+            float best = -1f;
+            Vector3 bestPos = new Vector3(worldSize * 0.5f, 0f, worldSize * 0.5f);
+            for (int cx = cell; cx < worldSize - cell; cx += cell)
+            {
+                for (int cz = cell; cz < worldSize - cell; cz += cell)
+                {
+                    float x = cx + cell * 0.5f, z = cz + cell * 0.5f;
+                    float city = Fbm01(x / worldSize * 1.3f, z / worldSize * 1.3f, offCity, 3);
+                    if (city > best) { best = city; bestPos = new Vector3(x, 0f, z); }
+                }
+            }
+            fallbackCityCenter = bestPos;
+            hasNoiseCity = best >= 0.70f;
+        }
+
+        /// <summary>区块模式出生点：与整图模式相同的选址规则（解析高度/法线，不依赖地形数据是否已加载）。</summary>
+        void ComputeChunkSpawnPoint()
+        {
+            Vector3 c = new Vector3(worldSize * 0.5f, 0f, worldSize * 0.5f);
+            for (int r = 0; r < worldSize / 2; r += 12)
+            {
+                int steps = Mathf.Max(1, r / 2);
+                for (int a = 0; a < steps; a++)
+                {
+                    float angle = a * 360f / steps * Mathf.Deg2Rad;
+                    Vector3 p = c + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * r;
+                    if (p.x < 30f || p.z < 30f || p.x > worldSize - 30f || p.z > worldSize - 30f) continue;
+                    float h = SampleHeight(p);
+                    if (h < waterLevel + 3.5f || h > 30f) continue;
+                    if (SampleNormal(p).y < 0.955f) continue;
+                    cachedSpawnPoint = new Vector3(p.x, h, p.z);
+                    return;
+                }
+            }
+            cachedSpawnPoint = new Vector3(c.x, SampleHeight(c) + 2f, c.z);
+        }
+
+        void BuildChunkTerrain(ChunkInfo info, float x0, float z0)
+        {
+            var cfg = GameConfig.World;
+            float cs = cfg.chunkSize;
+            int res = Mathf.Clamp(cfg.chunkHeightmapResolution, 2, 129);
+            float step = cs / (res - 1);
+
+            // 从池中复用 Terrain + TerrainData（分辨率不变时 SetHeights/SetAlphamaps 原地更新，不新建内部纹理）
+            ChunkTerrainPoolItem pooled = terrainPool.Count > 0 ? terrainPool.Pop() : null;
+            TerrainData td;
+            Terrain terrain;
+            if (pooled != null)
+            {
+                td = pooled.data;
+                terrain = pooled.terrain;
+            }
+            else
+            {
+                td = new TerrainData();
+                var go = Terrain.CreateTerrainGameObject(td);
+                go.name = "ChunkTerrain";
+                go.transform.SetParent(transform, false);
+                go.transform.localScale = Vector3.one;
+                terrain = go.GetComponent<Terrain>();
+                terrain.drawInstanced = false;
+            }
+
+            td.heightmapResolution = res;
+            td.size = new Vector3(cs, maxTerrainHeight, cs);
+            float[,] heights = new float[res, res];
+            for (int z = 0; z < res; z++)
+            {
+                float wz = z0 + z * step;
+                float nz = wz / worldSize;
+                for (int x = 0; x < res; x++)
+                {
+                    float wx = x0 + x * step;
+                    heights[z, x] = HeightAt(wx / worldSize, nz) / maxTerrainHeight;
+                }
+            }
+            td.SetHeights(0, 0, heights);
+            td.terrainLayers = GetTerrainLayers();
+
+            terrain.transform.localPosition = new Vector3(x0, 0f, z0);
+            // 禁用 basemap（低分辨率远景贴图）：区块地形对象池复用/新建后 basemap 需异步重建，
+            // 期间远景会闪现棋盘格抖动；直接走 splat 渲染即可（区块加载半径有限，开销可控）。
+            terrain.basemapDistance = 0f;
+            terrain.gameObject.SetActive(true);
+
+            info.data = td;
+            info.terrain = terrain;
+        }
+
+        void BuildChunkAlphamap(ChunkInfo info, float x0, float z0, List<Vector3> footprints)
+        {
+            var cfg = GameConfig.World;
+            float cs = cfg.chunkSize;
+            int res = Mathf.Clamp(cfg.chunkAlphamapResolution, 16, 256);
+            float texel = cs / res;   // 按 Unity 生态贴图纹素中心采样：wx = x0 + (x + 0.5) * texel
+
+            float[,,] alphas = new float[res, res, 6];
+            for (int z = 0; z < res; z++)
+            {
+                float wz = z0 + (z + 0.5f) * texel;
+                float nz = wz / worldSize;
+                for (int x = 0; x < res; x++)
+                {
+                    float wx = x0 + (x + 0.5f) * texel;
+                    float nx = wx / worldSize;
+                    float h = HeightAt(nx, nz);
+                    ComputeEcoWeights(nx, nz, h, out float wGrass, out float wDesert, out float wRock, out float wSnow, out float wDirt, out float wConcrete);
+                    alphas[z, x, 0] = wGrass;
+                    alphas[z, x, 1] = wDesert;
+                    alphas[z, x, 2] = wRock;
+                    alphas[z, x, 3] = wSnow;
+                    alphas[z, x, 4] = wDirt;
+                    alphas[z, x, 5] = wConcrete;
+                }
+            }
+
+            // 按建筑实际占地铺水泥地（同整图模式 PaintCityConcrete，只是限定在本区块纹素范围）
+            if (footprints != null && footprints.Count > 0)
+            {
+                for (int f = 0; f < footprints.Count; f++)
+                {
+                    Vector3 fp = footprints[f];
+                    float radius = Mathf.Max(4f, fp.z);
+                    int tx0 = Mathf.Max(0, Mathf.FloorToInt((fp.x - radius - x0) / texel - 0.5f));
+                    int tx1 = Mathf.Min(res - 1, Mathf.CeilToInt((fp.x + radius - x0) / texel - 0.5f));
+                    int tz0 = Mathf.Max(0, Mathf.FloorToInt((fp.y - radius - z0) / texel - 0.5f));
+                    int tz1 = Mathf.Min(res - 1, Mathf.CeilToInt((fp.y + radius - z0) / texel - 0.5f));
+                    for (int z = tz0; z <= tz1; z++)
+                    {
+                        float wz = z0 + (z + 0.5f) * texel;
+                        for (int x = tx0; x <= tx1; x++)
+                        {
+                            float wx = x0 + (x + 0.5f) * texel;
+                            float dx = wx - fp.x, dz = wz - fp.y;
+                            float d = Mathf.Sqrt(dx * dx + dz * dz) / radius;
+                            if (d > 1f) continue;
+                            float w = Smooth01((1f - d) / 0.4f);
+                            if (w <= 0f) continue;
+
+                            float others = 0f;
+                            for (int i = 0; i < 5; i++) others += alphas[z, x, i];
+                            if (others > 0.0001f)
+                            {
+                                float scale = (1f - w) / others;
+                                for (int i = 0; i < 5; i++) alphas[z, x, i] *= scale;
+                            }
+                            alphas[z, x, 5] = w;
+                        }
+                    }
+                }
+            }
+
+            info.data.alphamapResolution = res;
+            info.data.SetAlphamaps(0, 0, alphas);
+        }
+
+        /// <summary>区块内建筑：全局 26m 格点网格中落在本区块的格（与整图模式同阈值/同规则）+ 确定性兜底小城。</summary>
+        void GenerateChunkBuildings(ChunkInfo info, Transform parent, float x0, float z0)
+        {
+            var wcfg = GameConfig.World;
+            float cs = wcfg.chunkSize;
+            float x1 = x0 + cs, z1 = z0 + cs;
+            const int cell = 26;
+            const float cityThreshold = 0.70f;
+            int placed = 0;
+
+            int cellStartX = Mathf.CeilToInt(x0 / cell) * cell;
+            int cellStartZ = Mathf.CeilToInt(z0 / cell) * cell;
+            for (int cx = cellStartX; cx < x1; cx += cell)
+            {
+                for (int cz = cellStartZ; cz < z1; cz += cell)
+                {
+                    // 流式无限模式：不做 worldSize 边界裁剪，任何方向都可按同一城市噪声规则生成废墟
+                    Vector3 p = new Vector3(cx + (float)rng.NextDouble() * 14f, 0f, cz + (float)rng.NextDouble() * 14f);
+                    float city = Fbm01(p.x / worldSize * 1.3f, p.z / worldSize * 1.3f, offCity, 3);
+                    float h = SampleHeight(p);
+                    if (city < cityThreshold || !CityTerrainOk(p, h)) continue;
+                    PlaceBuilding(p, h, parent, gmBuildingMat, gmBuildingDarkMat);
+                    placed++;
+                    if (placed >= wcfg.maxBuildings) return;
+                }
+            }
+
+            // 兜底小城：全局城市噪声峰值未达阈值时，在确定性最佳点附近生成（与原版一致：取前 10 个候选点）
+            if (!hasNoiseCity)
+            {
+                int idx = 0;
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    for (int dz = -2; dz <= 2; dz++)
+                    {
+                        Vector3 p = new Vector3(fallbackCityCenter.x + dx * 20f + (float)rng.NextDouble() * 6f, 0f,
+                                                fallbackCityCenter.z + dz * 20f + (float)rng.NextDouble() * 6f);
+                        idx++;
+                        if (idx > 10) break;
+                        if (p.x < x0 || p.x >= x1 || p.z < z0 || p.z >= z1) continue;   // 只由包含该点的区块生成
+                        float h = SampleHeight(p);
+                        if (!CityTerrainOk(p, h)) continue;
+                        PlaceBuilding(p, h, parent, gmBuildingMat, gmBuildingDarkMat);
+                    }
+                }
+            }
+        }
+
+        void ScatterChunkDecor(ChunkInfo info, Transform parent, float x0, float z0)
+        {
+            var wcfg = GameConfig.World;
+            float cs = wcfg.chunkSize;
+            float areaRatio = (cs * cs) / ((float)worldSize * worldSize);
+            int attempts = Mathf.Max(1, Mathf.RoundToInt(wcfg.decorAttempts * areaRatio));
+            int maxTrees = Mathf.Max(1, Mathf.RoundToInt(wcfg.maxTrees * areaRatio));
+            int maxRocks = Mathf.Max(1, Mathf.RoundToInt(wcfg.maxRocks * areaRatio));
+            int trees = 0, rocks = 0;
+
+            for (int i = 0; i < attempts && (trees < maxTrees || rocks < maxRocks); i++)
+            {
+                Vector3 p = new Vector3(x0 + (float)rng.NextDouble() * cs, 0f, z0 + (float)rng.NextDouble() * cs);
+                float h = SampleHeight(p);
+                if (h <= wcfg.waterLevel + 2.6f) continue;
+
+                bool desert = IsDesertAt(p);
+                bool snow = IsSnowAt(p, h);
+                float h2 = SampleHeight(p + Vector3.right * 3f);
+                if (Mathf.Abs(h2 - h) > 2.8f) continue;
+
+                if (!desert && !snow && h < 42f)
+                {
+                    if (trees >= maxTrees) continue;
+                    SpawnTree(p, h, parent, gmTrunkMat, gmCanopyMat);
+                    trees++;
+                }
+                else
+                {
+                    if (rocks >= maxRocks) continue;
+                    SpawnRock(p, h, parent, gmRockMat);
+                    rocks++;
+                }
+            }
+        }
+
+        void ScatterChunkProps(ChunkInfo info, Transform parent, float x0, float z0)
+        {
+            var wcfg = GameConfig.World;
+            float cs = wcfg.chunkSize;
+            float areaRatio = (cs * cs) / ((float)worldSize * worldSize);
+            int attempts = Mathf.Max(1, Mathf.RoundToInt(wcfg.propAttempts * areaRatio));
+            int maxBushes = Mathf.Max(1, Mathf.RoundToInt(wcfg.maxBerryBushes * areaRatio));
+            int maxBarrels = Mathf.Max(1, Mathf.RoundToInt(wcfg.maxFuelBarrels * areaRatio));
+            int bushes = 0, barrels = 0;
+
+            for (int i = 0; i < attempts && (bushes < maxBushes || barrels < maxBarrels); i++)
+            {
+                Vector3 p = new Vector3(x0 + (float)rng.NextDouble() * cs, 0f, z0 + (float)rng.NextDouble() * cs);
+                float h = SampleHeight(p);
+                if (h <= wcfg.waterLevel + 2.6f) continue;
+
+                float h2 = SampleHeight(p + Vector3.right * 3f);
+                if (Mathf.Abs(h2 - h) > 2.5f) continue;
+
+                bool grassArea = !IsDesertAt(p) && !IsSnowAt(p, h) && h < 42f;
+                if (grassArea && bushes < maxBushes)
+                {
+                    var foodDef = wcfg.GetNodeDef(ResourceType.Food);
+                    int foodAmt = foodDef.amountMin + (int)(rng.NextDouble() * (foodDef.amountMax - foodDef.amountMin + 1));
+
+                    if (berryBushSet != null && berryBushSet.HasModels)
+                    {
+                        float yaw = (float)rng.NextDouble() * 360f;
+                        var bushGo = SpawnVariantModel(berryBushSet, new Vector3(p.x, h, p.z), yaw, 1f, parent, "BerryBush", out float radius);
+                        if (bushGo != null)
+                        {
+                            var node = bushGo.AddComponent<ResourceNode>();
+                            node.Init(ResourceType.Food, foodAmt, foodDef.respawnGameHours, foodDef.hideWhenDepleted);
+                            EnsureCuller().Register(bushGo, node);
+                            bushes++;
+                            continue;
+                        }
+                    }
+
+                    // 灰盒回退：灌木 + 红色浆果块
+                    var bush = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    bush.name = "BerryBush";
+                    bush.transform.SetParent(parent, false);
+                    bush.transform.localPosition = new Vector3(p.x, h + 0.5f, p.z);
+                    bush.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                    bush.transform.localScale = new Vector3(1.3f, 1.0f, 1.3f);
+                    bush.GetComponent<MeshRenderer>().sharedMaterial = gmBushMat;
+                    bush.isStatic = true;
+                    Object.Destroy(bush.GetComponent<Collider>());
+
+                    var berry = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    berry.name = "Berries";
+                    berry.transform.SetParent(bush.transform, false);
+                    berry.transform.localPosition = new Vector3(0f, 0.62f, 0f);
+                    berry.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 60f, 0f);
+                    berry.transform.localScale = new Vector3(0.5f, 0.3f, 0.5f);
+                    berry.GetComponent<MeshRenderer>().sharedMaterial = gmBerryMat;
+                    berry.isStatic = true;
+                    Object.Destroy(berry.GetComponent<Collider>());
+
+                    var node2 = bush.AddComponent<ResourceNode>();
+                    node2.Init(ResourceType.Food, foodAmt, foodDef.respawnGameHours, foodDef.hideWhenDepleted);
+                    bushes++;
+                }
+                else if (barrels < maxBarrels)
+                {
+                    var fuelDef = wcfg.GetNodeDef(ResourceType.Fuel);
+                    int fuelAmt = fuelDef.amountMin + (int)(rng.NextDouble() * (fuelDef.amountMax - fuelDef.amountMin + 1));
+
+                    if (fuelBarrelSet != null && fuelBarrelSet.HasModels)
+                    {
+                        float yaw = (float)rng.NextDouble() * 360f;
+                        var barrelGo = SpawnVariantModel(fuelBarrelSet, new Vector3(p.x, h, p.z), yaw, 1f, parent, "FuelBarrel", out float radius);
+                        if (barrelGo != null)
+                        {
+                            var barrelObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), radius * 0.9f);
+                            var node = barrelGo.AddComponent<ResourceNode>();
+                            node.Init(ResourceType.Fuel, fuelAmt, fuelDef.respawnGameHours, fuelDef.hideWhenDepleted);
+                            node.obstacle = barrelObstacle;
+                            EnsureCuller().Register(barrelGo, node);
+                            barrels++;
+                            continue;
+                        }
+                    }
+
+                    // 灰盒回退：燃料桶
+                    var barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    barrel.name = "FuelBarrel";
+                    barrel.transform.SetParent(parent, false);
+                    barrel.transform.localPosition = new Vector3(p.x, h + 0.45f, p.z);
+                    barrel.transform.localRotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+                    barrel.transform.localScale = new Vector3(0.55f, 0.45f, 0.55f);
+                    barrel.GetComponent<MeshRenderer>().sharedMaterial = gmBarrelMat;
+                    barrel.isStatic = true;
+                    Object.Destroy(barrel.GetComponent<Collider>());
+
+                    var barrelObstacle2 = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.55f);
+                    var node3 = barrel.AddComponent<ResourceNode>();
+                    node3.Init(ResourceType.Fuel, fuelAmt, fuelDef.respawnGameHours, fuelDef.hideWhenDepleted);
+                    node3.obstacle = barrelObstacle2;
+                    barrels++;
+                }
+            }
+        }
+
+        void RestorePlacedInChunk(ChunkInfo info, float x0, float z0, float cs)
+        {
+            if (WorldModifications.PlacedCount == 0) return;
+            Transform placedRoot = null;
+            WorldModifications.ForEachPlacedInRect(x0, z0, x0 + cs, z0 + cs, rec =>
+            {
+                var spawner = WorldModifications.placedSpawner;
+                if (spawner == null) return;
+                var go = spawner(rec);
+                if (go == null) return;
+                if (placedRoot == null)
+                {
+                    var pr = new GameObject("Placed");
+                    pr.transform.SetParent(info.root.transform, false);
+                    placedRoot = pr.transform;
+                }
+                go.transform.SetParent(placedRoot, false);
+            });
+        }
+
+        /// <summary>生成一个区块：地形 + 建筑 + 生态贴图 + 装饰 + 道具；随后应用玩家修改记录（已采集资源/放置物体）。</summary>
+        void GenerateChunk(int cx, int cz)
+        {
+            var wcfg = GameConfig.World;
+            float cs = wcfg.chunkSize;
+            float x0 = cx * cs, z0 = cz * cs;
+            long key = ChunkKey(cx, cz);
+            if (chunks.ContainsKey(key)) return;
+            float t0 = Time.realtimeSinceStartup;
+
+            var info = new ChunkInfo { cx = cx, cz = cz };
+            info.root = new GameObject($"Chunk_{cx}_{cz}");
+            info.root.transform.SetParent(transform, false);
+            info.root.transform.localPosition = Vector3.zero;
+
+            rng = new System.Random(ChunkSeed(cx, cz));
+
+            // 1) 地形高度（TerrainData + Terrain）
+            BuildChunkTerrain(info, x0, z0);
+
+            // 2) 建筑（先于生态贴图，便于按实际占地铺水泥地）
+            var cityRoot = new GameObject("RuinedCity");
+            cityRoot.transform.SetParent(info.root.transform, false);
+            var footprints = new List<Vector3>();
+            activeFootprints = footprints;
+            int obsBefore = WorldObstacles.All.Count;
+            GenerateChunkBuildings(info, cityRoot.transform, x0, z0);
+            activeFootprints = null;
+
+            // 3) 生态贴图（含建筑水泥地）
+            BuildChunkAlphamap(info, x0, z0, footprints);
+
+            // 4) 自然装饰与采集道具（复用现有生成逻辑）
+            var decorRoot = new GameObject("Decor");
+            decorRoot.transform.SetParent(info.root.transform, false);
+            ScatterChunkDecor(info, decorRoot.transform, x0, z0);
+
+            var propsRoot = new GameObject("Props");
+            propsRoot.transform.SetParent(info.root.transform, false);
+            ScatterChunkProps(info, propsRoot.transform, x0, z0);
+
+            // 5) 障碍归属（卸载时注销）
+            for (int i = obsBefore; i < WorldObstacles.All.Count; i++) info.obstacles.Add(WorldObstacles.All[i]);
+
+            // 6) 节点稳定 id + 应用玩家修改记录（避免刚采完回头又刷新）
+            int seq = 0;
+            foreach (var node in info.root.GetComponentsInChildren<ResourceNode>(true))
+            {
+                node.recordId = cx + "_" + cz + ":" + (seq++);
+                info.nodes.Add(node);
+                WorldModifications.ApplyToNode(node);
+            }
+
+            // 7) 玩家手动放置物体（按记录重新实例化，挂在区块下随区块卸载）
+            RestorePlacedInChunk(info, x0, z0, cs);
+
+            chunks[key] = info;
+            TotalChunkLoads++;
+            LastChunkGenerateMs = (Time.realtimeSinceStartup - t0) * 1000f;
+        }
+
+        void UnloadChunk(ChunkInfo info)
+        {
+            if (info == null) return;
+            if (decorCuller != null && info.root != null) decorCuller.UnregisterChunk(info.root.transform);
+            for (int i = 0; i < info.obstacles.Count; i++) WorldObstacles.Unregister(info.obstacles[i]);
+            info.obstacles.Clear();
+            info.nodes.Clear();
+            if (info.root != null) Destroy(info.root);
+            if (info.terrain != null)
+            {
+                // 地形对象回池复用（不销毁 TerrainData：其内部 SplatAlpha 纹理不会随 Destroy 释放）
+                info.terrain.SetNeighbors(null, null, null, null);
+                info.terrain.gameObject.SetActive(false);
+                terrainPool.Push(new ChunkTerrainPoolItem { terrain = info.terrain, data = info.data });
+            }
+            else if (info.data != null)
+            {
+                Destroy(info.data);
+            }
+            info.root = null;
+            info.data = null;
+            info.terrain = null;
+            TotalChunkUnloads++;
+        }
+
+        void UnloadAllChunks()
+        {
+            if (chunks.Count == 0) return;
+            foreach (var c in chunks.Values) UnloadChunk(c);
+            chunks.Clear();
+        }
+
+        /// <summary>清掉上一次生成留下的世界对象（区块 / 整图地形 / 水体 / 装饰 / 道具 / 剔除注册），
+        /// 使同一场景内重新 Generate（例如切换整图↔区块模式）不残留旧对象、不产生重复生成。</summary>
+        void CleanupWorldObjects()
+        {
+            UnloadAllChunks();
+            while (terrainPool.Count > 0)
+            {
+                var it = terrainPool.Pop();
+                if (it.terrain != null) DestroyImmediate(it.terrain.gameObject);
+                if (it.data != null) DestroyImmediate(it.data);
+            }
+            if (decorCuller != null) decorCuller.Clear();
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                var ch = transform.GetChild(i);
+                string n = ch.name;
+                if (n == "GeneratedTerrain" || n == "Water" || n == "Decor" || n == "RuinedCity" || n == "Props" || n == "ChunkTerrain" || n.StartsWith("Chunk_"))
+                {
+                    ch.SetParent(null, false);
+                    // 立即销毁：避免旧地形（整图 257 分辨率）与新区块地形（33 分辨率）同帧相邻触发 Unity 邻居警告
+                    DestroyImmediate(ch.gameObject);
+                }
+            }
+            if (data != null) { Destroy(data); data = null; }
+            terrain = null;
+        }
+
+        /// <summary>按基地车位置更新区块：先卸载超出半径的，再按距离由近到远加载缺失的（受每次加载上限约束）。
+        /// 流式无限模式：区块坐标为任意整数（可为负），不做 worldSize 边界裁剪。</summary>
+        void UpdateStreaming(Vector3 center, bool immediate)
+        {
+            var cfg = GameConfig.World;
+            float cs = Mathf.Max(16f, cfg.chunkSize);
+            int R = Mathf.Max(0, cfg.loadRadius);
+            int ccx = Mathf.FloorToInt(center.x / cs);
+            int ccz = Mathf.FloorToInt(center.z / cs);
+
+            // 水面跟随基地车（流式无限模式：水面是单个大平面，跟随中心移动覆盖周边）
+            if (waterTransform != null)
+                waterTransform.position = new Vector3(center.x, waterLevel, center.z);
+
+            // 1) 卸载超出加载半径的区块
+            List<ChunkInfo> toUnload = null;
+            foreach (var c in chunks.Values)
+            {
+                if (Mathf.Abs(c.cx - ccx) > R || Mathf.Abs(c.cz - ccz) > R)
+                {
+                    if (toUnload == null) toUnload = new List<ChunkInfo>();
+                    toUnload.Add(c);
+                }
+            }
+            if (toUnload != null)
+            {
+                foreach (var c in toUnload)
+                {
+                    chunks.Remove(ChunkKey(c.cx, c.cz));
+                    UnloadChunk(c);
+                }
+            }
+
+            // 2) 加载缺失区块（按距中心由近到远）
+            var missing = new List<Vector3Int>();
+            for (int dz = -R; dz <= R; dz++)
+            {
+                for (int dx = -R; dx <= R; dx++)
+                {
+                    int cx = ccx + dx, cz = ccz + dz;
+                    if (chunks.ContainsKey(ChunkKey(cx, cz))) continue;
+                    missing.Add(new Vector3Int(cx, cz, dx * dx + dz * dz));
+                }
+            }
+            if (missing.Count > 0)
+            {
+                missing.Sort((a, b) => a.z.CompareTo(b.z));
+                int budget = immediate ? missing.Count : Mathf.Max(1, cfg.maxChunkLoadsPerUpdate);
+                for (int i = 0; i < missing.Count && i < budget; i++)
+                    GenerateChunk(missing[i].x, missing[i].y);
+            }
+
+            RefreshTerrainNeighbors();
+        }
+
+        /// <summary>刷新相邻地形连接（消除区块接缝的 LOD 裂缝）。</summary>
+        void RefreshTerrainNeighbors()
+        {
+            foreach (var c in chunks.Values)
+            {
+                if (c.terrain == null) continue;
+                Terrain left = GetLoadedTerrain(c.cx - 1, c.cz);
+                Terrain right = GetLoadedTerrain(c.cx + 1, c.cz);
+                Terrain top = GetLoadedTerrain(c.cx, c.cz + 1);
+                Terrain bottom = GetLoadedTerrain(c.cx, c.cz - 1);
+                c.terrain.SetNeighbors(left, top, right, bottom);
+            }
+        }
+
+        Terrain GetLoadedTerrain(int cx, int cz)
+        {
+            return chunks.TryGetValue(ChunkKey(cx, cz), out var c) ? c.terrain : null;
+        }
+
+        /// <summary>读档后调用：把玩家修改记录重新应用到已加载区块的节点（已采集状态 / 剩余量）。</summary>
+        public void ReapplyModifications()
+        {
+            if (!streaming) return;
+            foreach (var c in chunks.Values)
+            {
+                for (int i = 0; i < c.nodes.Count; i++)
+                {
+                    var n = c.nodes[i];
+                    if (n != null) WorldModifications.ApplyToNode(n);
+                }
+            }
+        }
+
         // ---- 查询接口 ----
 
         public float SampleHeight(Vector3 worldPos)
         {
+            if (streaming)
+            {
+                // 解析式双线性采样：与区块高度图网格一致（不依赖区块是否已加载）；无限世界不裁剪坐标
+                var cfg = GameConfig.World;
+                int res = Mathf.Clamp(cfg.chunkHeightmapResolution, 2, 129);
+                float step = Mathf.Max(0.01f, cfg.chunkSize / (res - 1));
+                float fx = worldPos.x / step;
+                float fz = worldPos.z / step;
+                int x0 = Mathf.FloorToInt(fx), z0 = Mathf.FloorToInt(fz);
+                float tx = fx - x0, tz = fz - z0;
+                float h00 = HeightAt(x0 * step / worldSize, z0 * step / worldSize);
+                float h10 = HeightAt((x0 + 1) * step / worldSize, z0 * step / worldSize);
+                float h01 = HeightAt(x0 * step / worldSize, (z0 + 1) * step / worldSize);
+                float h11 = HeightAt((x0 + 1) * step / worldSize, (z0 + 1) * step / worldSize);
+                return Mathf.Lerp(Mathf.Lerp(h00, h10, tx), Mathf.Lerp(h01, h11, tx), tz);
+            }
             if (data == null) return 0f;
             float nx = Mathf.Clamp01(worldPos.x / worldSize);
             float nz = Mathf.Clamp01(worldPos.z / worldSize);
@@ -937,15 +1738,25 @@ namespace RoverHaven
 
         public Vector3 SampleNormal(Vector3 worldPos)
         {
+            if (streaming)
+            {
+                const float e = 1.5f;
+                float hl = SampleHeight(worldPos + Vector3.left * e);
+                float hr = SampleHeight(worldPos + Vector3.right * e);
+                float hd = SampleHeight(worldPos + Vector3.back * e);
+                float hu = SampleHeight(worldPos + Vector3.forward * e);
+                return new Vector3(hl - hr, 2f * e, hd - hu).normalized;
+            }
             if (data == null) return Vector3.up;
             float nx = Mathf.Clamp01(worldPos.x / worldSize);
             float nz = Mathf.Clamp01(worldPos.z / worldSize);
             return data.GetInterpolatedNormal(nx, nz);
         }
 
-        /// <summary>从中心向外寻找一个平缓、高于水位且周边开阔的出生点。</summary>
+        /// <summary>从中心向外寻找一个平缓、高于水位且周边开阔的出生点（区块模式返回预计算的出生点）。</summary>
         public Vector3 FindSpawnPoint()
         {
+            if (streaming) return cachedSpawnPoint;
             Vector3 c = new Vector3(worldSize * 0.5f, 0f, worldSize * 0.5f);
             for (int r = 0; r < worldSize / 2; r += 12)
             {

@@ -10,7 +10,7 @@ TerrainLayer:
   m_DiffuseTexture: {fileID: 2800000, guid: c261041bbb4d6ef42bbf7f911b472c41, type: 3}
   m_NormalMapTexture: {fileID: 2800000, guid: 09ead7549a519bb45961fa78e505fb78, type: 3}
   m_MaskMapTexture: {fileID: 2800000, guid: 3e7fb850502c3904c8e499f3203e0ccb, type: 3}
-  m_TileSize: {x: 26, y: 26}
+  m_TileSize: {x: 32, y: 32}
   m_TileOffset: {x: 0, y: 0}
   m_Specular: {r: 0, g: 0, b: 0, a: 0}
   m_Metallic: 0

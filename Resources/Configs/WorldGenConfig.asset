@@ -17,6 +17,14 @@ MonoBehaviour:
   alphamapResolution: 256
   maxTerrainHeight: 90
   waterLevel: 9
+  chunkStreaming: 1
+  streamingSoftLimit: 20000
+  chunkSize: 128
+  loadRadius: 2
+  maxChunkLoadsPerUpdate: 2
+  chunkUpdateInterval: 0.25
+  chunkHeightmapResolution: 33
+  chunkAlphamapResolution: 32
   decorAttempts: 2600
   maxTrees: 520
   maxRocks: 190

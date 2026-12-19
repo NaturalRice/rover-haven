@@ -12,6 +12,12 @@ namespace RoverHaven
         [Tooltip("夜晚结束时刻")] public float nightEndHour = 5.5f;
         [Tooltip("夜晚开始时刻")] public float nightStartHour = 19.5f;
 
+        [Header("昼夜曲线（天空渐变 / 环境光，太阳弧线不变）")]
+        [Tooltip("日出环境光提前偏移（小时）：环境光/天空渐变曲线的日出锚点提前量（0=与原太阳弧线 6 点同步）")]
+        public float ambientSunriseLead = 2.5f;
+        [Tooltip("日落衰减延迟（小时）：环境光/天空渐变曲线的日落锚点延后量（0=与原太阳弧线 18 点同步）")]
+        public float ambientSunsetDelay = 3f;
+
         [Header("存档")]
         [Tooltip("自动存档间隔（秒），同时用于时间 PlayerPrefs 持久化")] public float autoSaveIntervalSeconds = 30f;
 

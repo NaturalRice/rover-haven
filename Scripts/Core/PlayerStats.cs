@@ -62,6 +62,11 @@ namespace RoverHaven
         /// 仅通知表现层（如资源飘字），不参与任何数值逻辑。</summary>
         public event Action<string, int> ResourceChanged;
 
+        /// <summary>背包内每种物品的数量上限（EconomyConfig.backpackItemCapacity）。</summary>
+        public int BackpackCapacity => Mathf.Max(1, GameConfig.Economy.backpackItemCapacity);
+        /// <summary>基地库存内每种物品的数量上限（EconomyConfig.baseItemCapacity）。</summary>
+        public int BaseCapacity => Mathf.Max(1, GameConfig.Economy.baseItemCapacity);
+
         public ResourceItem FindBackpackItem(string key)
         {
             for (int i = 0; i < backpack.Count; i++)
@@ -69,20 +74,96 @@ namespace RoverHaven
             return null;
         }
 
+        public ResourceItem FindBaseItem(string key)
+        {
+            for (int i = 0; i < baseInventory.Count; i++)
+                if (baseInventory[i].key == key) return baseInventory[i];
+            return null;
+        }
+
+        /// <summary>背包 + 基地库存的该资源总量。</summary>
+        public int TotalResource(string key)
+        {
+            var b = FindBackpackItem(key);
+            var s = FindBaseItem(key);
+            return (b != null ? b.amount : 0) + (s != null ? s.amount : 0);
+        }
+
+        /// <summary>采集/掉落等产出进入背包（受背包容量上限约束，不会超过上限）。</summary>
         public void AddResource(string key, int count)
         {
             var item = FindBackpackItem(key);
             if (item == null) return;
-            item.amount += count;
-            if (count != 0) ResourceChanged?.Invoke(key, count);
+            int before = item.amount;
+            item.amount = Mathf.Clamp(item.amount + count, 0, BackpackCapacity);
+            int delta = item.amount - before;
+            if (delta != 0) ResourceChanged?.Invoke(key, delta);
         }
 
+        /// <summary>把资源加入基地库存（合成产出等），受基地库存容量上限约束。</summary>
+        public void AddToBase(string key, int count)
+        {
+            var item = FindBaseItem(key);
+            if (item == null) return;
+            int before = item.amount;
+            item.amount = Mathf.Clamp(item.amount + count, 0, BaseCapacity);
+            int delta = item.amount - before;
+            if (delta != 0) ResourceChanged?.Invoke(key, delta);
+        }
+
+        /// <summary>从背包扣除（原有逻辑，下车步行只能使用背包物品）。</summary>
         public bool ConsumeResource(string key, int count)
         {
             var item = FindBackpackItem(key);
             if (item == null || item.amount < count) return false;
             item.amount -= count;
             if (count != 0) ResourceChanged?.Invoke(key, -count);
+            return true;
+        }
+
+        /// <summary>统一消耗：先扣背包、不足再扣基地库存（上车状态下的物品使用 / 合成耗材 / 升级费用）。</summary>
+        public bool ConsumeResourceAnywhere(string key, int count)
+        {
+            if (count <= 0) return true;
+            if (TotalResource(key) < count) return false;
+            int fromBackpack = Mathf.Min(count, FindBackpackItem(key)?.amount ?? 0);
+            if (fromBackpack > 0) ConsumeResource(key, fromBackpack);
+            int rest = count - fromBackpack;
+            if (rest > 0)
+            {
+                var b = FindBaseItem(key);
+                if (b != null)
+                {
+                    b.amount -= rest;
+                    ResourceChanged?.Invoke(key, -rest);
+                }
+            }
+            return true;
+        }
+
+        // ---- 背包 ↔ 基地库存 转移（单次 1 个；校验数量与容量，不产生负数/不超过上限） ----
+
+        /// <summary>背包 → 基地库存 转移 1 个。背包为空或基地该物品已满则失败。</summary>
+        public bool TransferBackpackToBase(string key)
+        {
+            var src = FindBackpackItem(key);
+            var dst = FindBaseItem(key);
+            if (src == null || dst == null || src.amount <= 0) return false;
+            if (dst.amount >= BaseCapacity) return false;
+            src.amount -= 1;
+            dst.amount += 1;
+            return true;
+        }
+
+        /// <summary>基地库存 → 背包 转移 1 个。基地为空或背包该物品已满则失败。</summary>
+        public bool TransferBaseToBackpack(string key)
+        {
+            var src = FindBaseItem(key);
+            var dst = FindBackpackItem(key);
+            if (src == null || dst == null || src.amount <= 0) return false;
+            if (dst.amount >= BackpackCapacity) return false;
+            src.amount -= 1;
+            dst.amount += 1;
             return true;
         }
     }

@@ -102,11 +102,24 @@ namespace RoverHaven
             if (dir.sqrMagnitude > 0.01f) dir.Normalize();
             else dir = Vector3.zero;
 
-            float moveSpeed = GameConfig.Survival.avatarMoveSpeed;
+            var survivalCfg = GameConfig.Survival;
+            // 步行时按住 Shift 切换跑步，松开回到普通步行（仅在 OnFoot 分支内生效，上车后不执行）
+            bool running = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            float moveSpeed = running ? survivalCfg.avatarRunSpeed : survivalCfg.avatarMoveSpeed;
             Vector3 candidate = transform.position + dir * (moveSpeed * Time.deltaTime);
             WorldObstacles.PushOut(ref candidate, 0.45f);
-            candidate.x = Mathf.Clamp(candidate.x, 5f, terrain.WorldSize - 5f);
-            candidate.z = Mathf.Clamp(candidate.z, 5f, terrain.WorldSize - 5f);
+            if (terrain.IsStreaming)
+            {
+                // 流式无限模式：不再用 worldSize 裁剪，改为软坐标上限
+                float lim = terrain.SoftCoordinateLimit - 5f;
+                candidate.x = Mathf.Clamp(candidate.x, -lim, lim);
+                candidate.z = Mathf.Clamp(candidate.z, -lim, lim);
+            }
+            else
+            {
+                candidate.x = Mathf.Clamp(candidate.x, 5f, terrain.WorldSize - 5f);
+                candidate.z = Mathf.Clamp(candidate.z, 5f, terrain.WorldSize - 5f);
+            }
 
             // 不涉深水
             if (terrain.SampleHeight(candidate) >= terrain.WaterLevelY - GameConfig.Survival.avatarWadeDepth)

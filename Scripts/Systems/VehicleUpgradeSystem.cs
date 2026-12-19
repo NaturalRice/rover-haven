@@ -65,6 +65,8 @@ namespace RoverHaven
         {
             if (stats == null) Resolve();
             if (stats == null || player == null) return false;
+            var mode = PlayerModeController.Instance;
+            if (mode != null && mode.OnFoot) return false;   // 下车步行不能执行基地车操作
             var cfg = GameConfig.Progression;
             if (partIndex < 0 || partIndex >= cfg.parts.Count) return false;
             if (IsMaxLevel(partIndex)) return false;
@@ -73,8 +75,8 @@ namespace RoverHaven
             {
                 var cost = GetCostDef(partIndex, i);
                 if (cost == null || cost.amount <= 0) continue;
-                var item = player.FindBackpackItem(EconomyConfig.Key(cost.type));
-                if (item == null || item.amount < GetCost(partIndex, i)) return false;
+                // 费用从背包 + 基地库存合并判断（上车状态统一使用逻辑）
+                if (player.TotalResource(EconomyConfig.Key(cost.type)) < GetCost(partIndex, i)) return false;
             }
             return true;
         }
@@ -89,7 +91,7 @@ namespace RoverHaven
             {
                 var cost = GetCostDef(partIndex, i);
                 if (cost == null || cost.amount <= 0) continue;
-                player.ConsumeResource(EconomyConfig.Key(cost.type), GetCost(partIndex, i));
+                player.ConsumeResourceAnywhere(EconomyConfig.Key(cost.type), GetCost(partIndex, i));
             }
 
             part.level++;

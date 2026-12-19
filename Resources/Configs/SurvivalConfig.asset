@@ -27,6 +27,7 @@ MonoBehaviour:
   playerHpMax: 100
   playerStartCoins: 1288
   avatarMoveSpeed: 5
+  avatarRunSpeed: 8.5
   enterVehicleRange: 9
   deathRestoreHp: 50
   footCameraDistance: 15
