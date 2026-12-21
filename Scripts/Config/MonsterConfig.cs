@@ -48,6 +48,23 @@ namespace RoverHaven
         [Tooltip("群体分离推力系数")] public float separationStrength = 0.8f;
         [Tooltip("不涉入深水的深度余量")] public float deepWaterMargin = 0.4f;
 
+        [Header("怪物跳跃（扑击，通用 MonsterJump 组件）")]
+        [Tooltip("开启怪物跳跃")] public bool jumpEnabled = true;
+        [Tooltip("跳跃前摇（秒）：起跳前蓄力停顿")] public float jumpWindup = 0.35f;
+        [Tooltip("跳跃初速度（米/秒，竖直）")] public float jumpVelocity = 6.5f;
+        [Tooltip("最大跳跃高度（米）：限制竖直初速度对应的最高点")] public float jumpMaxHeight = 2.5f;
+        [Tooltip("跳跃重力（米/秒²）")] public float jumpGravity = 16f;
+        [Tooltip("跳跃冷却（秒）")] public float jumpCooldown = 4f;
+        [Tooltip("跳跃冷却随机抖动（秒）：避免所有怪物同步起跳")] public float jumpCooldownRandom = 1.5f;
+        [Tooltip("首次跳跃前的随机延迟（秒）：错开各怪物首次起跳时机")] public float jumpStartDelayRandom = 2f;
+        [Tooltip("触发跳跃的最小水平距离（米）")] public float jumpMinDist = 4f;
+        [Tooltip("触发跳跃的最大水平距离（米）")] public float jumpMaxDist = 12f;
+        [Tooltip("目标高度差阈值（米）：目标比怪物高出超过该值不跳（太高）")] public float jumpTargetHeightUp = 1.5f;
+        [Tooltip("目标高度差阈值（米）：目标比怪物低出超过该值不跳（太低）")] public float jumpTargetHeightDown = 2f;
+        [Tooltip("空中水平扑击速度（米/秒）")] public float jumpHorizontalSpeed = 6f;
+        [Tooltip("落地瞬间扑击伤害（对玩家/基地车；0=无扑击伤害）")] public float jumpPounceDamage = 6f;
+        [Tooltip("落地扑击判定半径（米）")] public float jumpPounceRadius = 2.2f;
+
         [Header("区域规则")]
         [Tooltip("丧尸在废墟（钢材节点）周边该距离内出没")] public float zombieNearSteelRadius = 60f;
         [Tooltip("野兽仅在低于该海拔的非沙漠/雪原出没")] public float beastMaxHeight = 42f;

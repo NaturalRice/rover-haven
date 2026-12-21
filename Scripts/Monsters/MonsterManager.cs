@@ -188,6 +188,7 @@ namespace RoverHaven
             go.transform.position = new Vector3(pos.x, 0f, pos.z);
             var m = go.AddComponent<Monster>();
             m.Init(t, pos, hpScale, damageScale);
+            go.AddComponent<MonsterJump>();   // 通用跳跃（扑击）组件：所有怪物共用
 
             // 优先使用美术模型（高低模按平台切换），无配置时回退灰盒
             var cfg = FindVisual(t);

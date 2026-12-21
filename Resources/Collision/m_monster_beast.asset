@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48a04a71e986de640a53f0f26ad663b5, type: 3}
+  m_Name: m_monster_beast
+  m_EditorClassIdentifier: 
+  sourceModel: m_monster_beast
+  sourceTriangles: 49746
+  usedTriangles: 1875
+  circleCenter: {x: 0.02019544, y: 0.00092828274}
+  circleRadius: 1.0259166
+  hull:
+  - {x: -0.5422822, y: 0.33696905}
+  - {x: -0.45836505, y: -0.5166091}
+  - {x: -0.4496941, y: -0.5437318}
+  - {x: -0.3935668, y: -0.6092588}
+  - {x: -0.3631994, y: -0.6393304}
+  - {x: 0.044178233, y: -1.0247079}
+  - {x: 0.4294112, y: -0.55260736}
+  - {x: 0.54776937, y: 0.32543066}
+  - {x: 0.5181067, y: 0.42434052}
+  - {x: 0.4873547, y: 0.48889226}
+  - {x: 0.09932633, y: 0.9820998}
+  - {x: -0.0037873546, y: 1.0265645}
+  - {x: -0.007803861, y: 1.0259509}
+  - {x: -0.031139914, y: 1.0143087}
+  - {x: -0.106435694, y: 0.941717}
+  - {x: -0.12316705, y: 0.92309046}
+  - {x: -0.49571168, y: 0.41031367}
+  - {x: -0.5103443, y: 0.38798642}

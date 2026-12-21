@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48a04a71e986de640a53f0f26ad663b5, type: 3}
+  m_Name: m_monster_insect_low
+  m_EditorClassIdentifier: 
+  sourceModel: m_monster_insect_low
+  sourceTriangles: 14948
+  usedTriangles: 1727
+  circleCenter: {x: -0.07346107, y: 0.057181742}
+  circleRadius: 1.3192813
+  hull:
+  - {x: -1.0436665, y: 0.30066958}
+  - {x: -0.9144948, y: -0.9592658}
+  - {x: -0.88918746, y: -0.9712387}
+  - {x: 0.08071158, y: -1.2246865}
+  - {x: 0.99288243, y: -0.70366895}
+  - {x: 1.0208511, y: -0.67969286}
+  - {x: 1.0505607, y: 0.14834774}
+  - {x: 1.0375402, y: 0.2033043}
+  - {x: 0.62061065, y: 1.17913}
+  - {x: 0.57254064, y: 1.1835967}
+  - {x: -0.637556, y: 1.1780968}
+  - {x: -0.6562357, y: 1.1585233}

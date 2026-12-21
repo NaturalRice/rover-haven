@@ -28,6 +28,18 @@ MonoBehaviour:
   deepWaterBlockDepth: 0.35
   obstacleSpeedFactor: 0.6
   wheelRadius: 0.65
+  maxClimbSlopeDeg: 60
+  maxStepHeight: 1
+  slideSpeedMax: 4
+  slideAccel: 2.5
+  slideResistance: 2
+  poseProbeDistance: 1
+  poseSmoothSpeed: 6
+  poseMaxPitchDeg: 30
+  rollProbeOffset: 1
+  rollSmoothSpeed: 6
+  poseMaxRollDeg: 14
+  centerProbeWeight: 0.4
   headlightRange: 36
   headlightIntensity: 3.2
   headlightSpotAngle: 42

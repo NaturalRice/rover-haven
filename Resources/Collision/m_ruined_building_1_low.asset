@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48a04a71e986de640a53f0f26ad663b5, type: 3}
+  m_Name: m_ruined_building_1_low
+  m_EditorClassIdentifier: 
+  sourceModel: m_ruined_building_1_low
+  sourceTriangles: 2987
+  usedTriangles: 2287
+  circleCenter: {x: -0.010616817, y: -0.006608734}
+  circleRadius: 6.883872
+  hull:
+  - {x: -4.90432, y: -0.32306433}
+  - {x: -4.8993273, y: -4.853071}
+  - {x: 2.4128778, y: -4.856355}
+  - {x: 4.8822656, y: -4.8356285}
+  - {x: 4.9055448, y: -3.8965607}
+  - {x: 4.902475, y: -0.5736068}
+  - {x: 4.886042, y: 4.831823}
+  - {x: 2.377389, y: 4.849802}
+  - {x: -4.898961, y: 4.8402233}

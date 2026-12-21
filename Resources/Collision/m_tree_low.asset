@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48a04a71e986de640a53f0f26ad663b5, type: 3}
+  m_Name: m_tree_low
+  m_EditorClassIdentifier: 
+  sourceModel: m_tree_low
+  sourceTriangles: 1980
+  usedTriangles: 1847
+  circleCenter: {x: -0.026748726, y: 0.113001384}
+  circleRadius: 2.4311056
+  hull:
+  - {x: -2.3937895, y: 0.08316886}
+  - {x: -2.3803546, y: -0.24254774}
+  - {x: -2.3286767, y: -0.6289406}
+  - {x: -2.2939973, y: -0.7644146}
+  - {x: -1.9486997, y: -1.3572704}
+  - {x: -0.46665147, y: -2.0745854}
+  - {x: 0.3751425, y: -2.0988326}
+  - {x: 0.9028766, y: -1.7446116}
+  - {x: 1.7841046, y: -1.114207}
+  - {x: 2.195282, y: -0.6492614}
+  - {x: 2.402954, y: 0.030424781}
+  - {x: 1.7023696, y: 1.362601}
+  - {x: 1.3822776, y: 1.6094702}
+  - {x: 0.5690531, y: 2.062566}
+  - {x: -0.009845406, y: 2.148103}
+  - {x: -1.10192, y: 1.9378443}
+  - {x: -2.126784, y: 1.022756}
+  - {x: -2.3735049, y: 0.7478324}
+  - {x: -2.3878427, y: 0.6280193}

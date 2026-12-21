@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48a04a71e986de640a53f0f26ad663b5, type: 3}
+  m_Name: m_monster_zombie
+  m_EditorClassIdentifier: 
+  sourceModel: m_monster_zombie
+  sourceTriangles: 49958
+  usedTriangles: 6837
+  circleCenter: {x: -0.000041544437, y: 0.034556307}
+  circleRadius: 0.4148997
+  hull:
+  - {x: -0.41478124, y: 0.023034466}
+  - {x: -0.3994797, y: -0.03095732}
+  - {x: -0.28994253, y: -0.10021266}
+  - {x: -0.24446899, y: -0.12651636}
+  - {x: -0.098065436, y: -0.14623995}
+  - {x: -0.06983841, y: -0.148444}
+  - {x: -0.051174317, y: -0.14948024}
+  - {x: 0.040507738, y: -0.14445494}
+  - {x: 0.08211593, y: -0.1411401}
+  - {x: 0.24721472, y: -0.107531995}
+  - {x: 0.26514664, y: -0.099017054}
+  - {x: 0.40156594, y: -0.0146170715}
+  - {x: 0.4134293, y: 0.016904855}
+  - {x: 0.41469815, y: 0.046078146}
+  - {x: 0.3961494, y: 0.06773}
+  - {x: 0.11794663, y: 0.15102461}
+  - {x: -0.10541867, y: 0.15071438}
+  - {x: -0.38824105, y: 0.057946824}
+  - {x: -0.41098353, y: 0.033527352}
+  - {x: -0.4143774, y: 0.029437702}

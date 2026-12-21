@@ -589,7 +589,7 @@ namespace RoverHaven
                 AssignPartMaterial(tree.transform, "Trunk", treeTrunkMat);
                 AssignPartMaterial(tree.transform, "Canopy", treeCanopyMat);
 
-                var obstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.45f * scale);
+                var obstacle = WorldObstacles.Register(new Vector3(p.x, h, p.z), 0.45f * scale, 4.5f * scale, false);
 
                 var node = container.AddComponent<ResourceNode>();
                 node.Init(ResourceType.Wood, amt, def.respawnGameHours, true);
@@ -631,7 +631,7 @@ namespace RoverHaven
             canopy.isStatic = true;
             Object.Destroy(canopy.GetComponent<Collider>());
 
-            var grayObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.7f * scale);
+            var grayObstacle = WorldObstacles.Register(new Vector3(p.x, h, p.z), 0.7f * scale, 3f * scale, false);
 
             // 资源节点：木材
             var grayNode = trunk.AddComponent<ResourceNode>();
@@ -679,9 +679,10 @@ namespace RoverHaven
         /// 从变体集合随机实例化一个模型（容器承载位置/朝向/缩放，模型保留自身根旋转）。
         /// 返回容器（失败返回 null）；radius 为模型占地半径（米，已含缩放）。
         /// </summary>
-        GameObject SpawnVariantModel(ModelVariantSet set, Vector3 pos, float yaw, float scale, Transform parent, string objName, out float radius)
+        GameObject SpawnVariantModel(ModelVariantSet set, Vector3 pos, float yaw, float scale, Transform parent, string objName, out float radius, out float height)
         {
             radius = 0.5f;
+            height = 0.5f;
             if (set == null || !set.HasModels) return null;
 
             int idx = set.Count == 1 ? 0 : rng.Next(0, set.Count);
@@ -711,12 +712,21 @@ namespace RoverHaven
                 }
             }
 
-            // 用网格局部包围盒 × 缩放估算占地半径（不依赖变换刷新时机）
-            var mf = inst.GetComponentInChildren<MeshFilter>();
-            if (mf != null && mf.sharedMesh != null)
+            // 碰撞半径：优先使用烘焙的碰撞轮廓（CollisionFootprint：清理后的 XZ 凸包最小外接圆，贴合轮廓四角）；
+            // 缺少烘焙资产时回退到按模型根旋转校正的包围盒 XZ 半对角估算（不再直接用未校正轴向的 bounds.size）
+            float modelRadius;
+            if (CollisionFootprints.TryGet(model, out var footprint) && footprint.circleRadius > 0f)
+                modelRadius = footprint.circleRadius;
+            else
+                modelRadius = CollisionFootprints.EstimateRadiusFromBounds(model);
+            radius = modelRadius * scale;
+
+            // 高度（已含容器缩放）：取渲染包围盒 Y 尺寸，供障碍高度/低矮障碍判定使用
+            var rend = inst.GetComponentInChildren<Renderer>();
+            if (rend != null)
             {
-                var b = mf.sharedMesh.bounds;
-                radius = Mathf.Max(b.size.x, b.size.z) * 0.5f * scale;
+                float bh = rend.bounds.size.y;
+                if (bh > 0.01f) height = bh;
             }
             return container;
         }
@@ -731,10 +741,11 @@ namespace RoverHaven
             {
                 float mscale = 0.85f + (float)rng.NextDouble() * 0.4f;
                 float yaw = (float)rng.NextDouble() * 360f;
-                var rockGo = SpawnVariantModel(rockSet, new Vector3(p.x, h, p.z), yaw, mscale, parent, "Rock", out float radius);
+                var rockGo = SpawnVariantModel(rockSet, new Vector3(p.x, h, p.z), yaw, mscale, parent, "Rock", out float radius, out float rockH);
                 if (rockGo != null)
                 {
-                    var rockObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), radius * 0.9f);
+                    // 岩石属于环境静态小物件（低矮障碍候选）：带高度与 LowObstacle 标记，车辆越野探测按高度判定可否碾过
+                    var rockObstacle = WorldObstacles.Register(new Vector3(p.x, h, p.z), radius * 0.9f, rockH, true);
                     // 资源节点：石材（岩石本体保留，采尽后等待刷新）
                     var node = rockGo.AddComponent<ResourceNode>();
                     node.Init(ResourceType.Stone, amt, def.respawnGameHours, def.hideWhenDepleted);
@@ -758,7 +769,7 @@ namespace RoverHaven
                 rock.isStatic = true;
                 Object.Destroy(rock.GetComponent<Collider>());
 
-                var rockObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.75f * scale);
+                var rockObstacle = WorldObstacles.Register(new Vector3(p.x, h, p.z), 0.75f * scale, scale * 0.8f, true);
 
                 var node = rock.AddComponent<ResourceNode>();
                 node.Init(ResourceType.Stone, amt, def.respawnGameHours, def.hideWhenDepleted);
@@ -865,10 +876,11 @@ namespace RoverHaven
             {
                 float mscale = 0.9f + (float)rng.NextDouble() * 0.25f;
                 float yaw = (float)rng.NextDouble() * 360f;
-                var bGo = SpawnVariantModel(buildingSet, new Vector3(p.x, h, p.z), yaw, mscale, parent, "RuinedBuilding", out float radius);
+                var bGo = SpawnVariantModel(buildingSet, new Vector3(p.x, h, p.z), yaw, mscale, parent, "RuinedBuilding", out float radius, out float bH);
                 if (bGo != null)
                 {
-                    var buildingObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), radius);
+                    // 建筑为实体障碍（非低矮）：低矮标记 false，任何高度都阻挡
+                    var buildingObstacle = WorldObstacles.Register(new Vector3(p.x, h, p.z), radius, bH, false);
                     // 记录占地：建筑半径 + 6m 铺水泥地（整图模式写 cityFootprints，区块模式写当前区块占地图）
                     if (activeFootprints != null) activeFootprints.Add(new Vector3(p.x, p.z, radius + 6f));
 
@@ -901,7 +913,7 @@ namespace RoverHaven
                 b.isStatic = true;
                 Object.Destroy(b.GetComponent<Collider>());
 
-                var buildingObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), Mathf.Max(sx, sz) * 0.62f);
+                var buildingObstacle = WorldObstacles.Register(new Vector3(p.x, h, p.z), Mathf.Max(sx, sz) * 0.62f, sy, false);
                 if (activeFootprints != null) activeFootprints.Add(new Vector3(p.x, p.z, Mathf.Max(sx, sz) * 0.62f + 6f));
 
                 var node = b.AddComponent<ResourceNode>();
@@ -925,10 +937,10 @@ namespace RoverHaven
             if (medCrateSet != null && medCrateSet.HasModels)
             {
                 float yaw = (float)rng.NextDouble() * 360f;
-                var crateGo = SpawnVariantModel(medCrateSet, cp, yaw, 1f, parent, "MedCrate", out float radius);
+                var crateGo = SpawnVariantModel(medCrateSet, cp, yaw, 1f, parent, "MedCrate", out float radius, out float cH);
                 if (crateGo != null)
                 {
-                    var crateObstacle = WorldObstacles.Register(new Vector3(cp.x, 0f, cp.z), radius);
+                    var crateObstacle = WorldObstacles.Register(new Vector3(cp.x, h, cp.z), radius, cH, true);
                     var node = crateGo.AddComponent<ResourceNode>();
                     node.Init(ResourceType.Medicine, amt, def.respawnGameHours, def.hideWhenDepleted);
                     node.obstacle = crateObstacle;
@@ -959,7 +971,7 @@ namespace RoverHaven
                 stripe.isStatic = true;
                 Object.Destroy(stripe.GetComponent<Collider>());
 
-                var crateObstacle = WorldObstacles.Register(new Vector3(cp.x, 0f, cp.z), 0.5f);
+                var crateObstacle = WorldObstacles.Register(new Vector3(cp.x, h, cp.z), 0.5f, 0.7f, true);
 
                 var node = crate.AddComponent<ResourceNode>();
                 node.Init(ResourceType.Medicine, amt, def.respawnGameHours, def.hideWhenDepleted);
@@ -1002,7 +1014,7 @@ namespace RoverHaven
                     if (berryBushSet != null && berryBushSet.HasModels)
                     {
                         float yaw = (float)rng.NextDouble() * 360f;
-                        var bushGo = SpawnVariantModel(berryBushSet, new Vector3(p.x, h, p.z), yaw, 1f, propsRoot.transform, "BerryBush", out float radius);
+                        var bushGo = SpawnVariantModel(berryBushSet, new Vector3(p.x, h, p.z), yaw, 1f, propsRoot.transform, "BerryBush", out float radius, out float _);
                         if (bushGo != null)
                         {
                             var node = bushGo.AddComponent<ResourceNode>();
@@ -1047,10 +1059,10 @@ namespace RoverHaven
                     if (fuelBarrelSet != null && fuelBarrelSet.HasModels)
                     {
                         float yaw = (float)rng.NextDouble() * 360f;
-                        var barrelGo = SpawnVariantModel(fuelBarrelSet, new Vector3(p.x, h, p.z), yaw, 1f, propsRoot.transform, "FuelBarrel", out float radius);
+                        var barrelGo = SpawnVariantModel(fuelBarrelSet, new Vector3(p.x, h, p.z), yaw, 1f, propsRoot.transform, "FuelBarrel", out float radius, out float barrelH);
                         if (barrelGo != null)
                         {
-                            var barrelObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), radius * 0.9f);
+                            var barrelObstacle = WorldObstacles.Register(new Vector3(p.x, h, p.z), radius * 0.9f, barrelH, true);
                             var node = barrelGo.AddComponent<ResourceNode>();
                             node.Init(ResourceType.Fuel, fuelAmt, fuelDef.respawnGameHours, fuelDef.hideWhenDepleted);
                             node.obstacle = barrelObstacle;
@@ -1071,7 +1083,7 @@ namespace RoverHaven
                     barrel.isStatic = true;
                     Object.Destroy(barrel.GetComponent<Collider>());
 
-                    var barrelObstacle2 = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.55f);
+                    var barrelObstacle2 = WorldObstacles.Register(new Vector3(p.x, h, p.z), 0.55f, 0.9f, true);
 
                     var node3 = barrel.AddComponent<ResourceNode>();
                     node3.Init(ResourceType.Fuel, fuelAmt, fuelDef.respawnGameHours, fuelDef.hideWhenDepleted);
@@ -1405,7 +1417,7 @@ namespace RoverHaven
                     if (berryBushSet != null && berryBushSet.HasModels)
                     {
                         float yaw = (float)rng.NextDouble() * 360f;
-                        var bushGo = SpawnVariantModel(berryBushSet, new Vector3(p.x, h, p.z), yaw, 1f, parent, "BerryBush", out float radius);
+                        var bushGo = SpawnVariantModel(berryBushSet, new Vector3(p.x, h, p.z), yaw, 1f, parent, "BerryBush", out float radius, out float _);
                         if (bushGo != null)
                         {
                             var node = bushGo.AddComponent<ResourceNode>();
@@ -1449,10 +1461,10 @@ namespace RoverHaven
                     if (fuelBarrelSet != null && fuelBarrelSet.HasModels)
                     {
                         float yaw = (float)rng.NextDouble() * 360f;
-                        var barrelGo = SpawnVariantModel(fuelBarrelSet, new Vector3(p.x, h, p.z), yaw, 1f, parent, "FuelBarrel", out float radius);
+                        var barrelGo = SpawnVariantModel(fuelBarrelSet, new Vector3(p.x, h, p.z), yaw, 1f, parent, "FuelBarrel", out float radius, out float barrelH);
                         if (barrelGo != null)
                         {
-                            var barrelObstacle = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), radius * 0.9f);
+                            var barrelObstacle = WorldObstacles.Register(new Vector3(p.x, h, p.z), radius * 0.9f, barrelH, true);
                             var node = barrelGo.AddComponent<ResourceNode>();
                             node.Init(ResourceType.Fuel, fuelAmt, fuelDef.respawnGameHours, fuelDef.hideWhenDepleted);
                             node.obstacle = barrelObstacle;
@@ -1473,7 +1485,7 @@ namespace RoverHaven
                     barrel.isStatic = true;
                     Object.Destroy(barrel.GetComponent<Collider>());
 
-                    var barrelObstacle2 = WorldObstacles.Register(new Vector3(p.x, 0f, p.z), 0.55f);
+                    var barrelObstacle2 = WorldObstacles.Register(new Vector3(p.x, h, p.z), 0.55f, 0.9f, true);
                     var node3 = barrel.AddComponent<ResourceNode>();
                     node3.Init(ResourceType.Fuel, fuelAmt, fuelDef.respawnGameHours, fuelDef.hideWhenDepleted);
                     node3.obstacle = barrelObstacle2;

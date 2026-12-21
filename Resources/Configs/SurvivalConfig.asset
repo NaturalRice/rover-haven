@@ -28,6 +28,9 @@ MonoBehaviour:
   playerStartCoins: 1288
   avatarMoveSpeed: 5
   avatarRunSpeed: 8.5
+  jumpVelocity: 7
+  jumpGravity: 16
+  jumpGroundCheckDistance: 0.12
   enterVehicleRange: 9
   deathRestoreHp: 50
   footCameraDistance: 15

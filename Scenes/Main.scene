@@ -496,6 +496,7 @@ GameObject:
   m_Component:
   - component: {fileID: 214178943}
   - component: {fileID: 214178942}
+  - component: {fileID: 214178944}
   m_Layer: 0
   m_HasEditorInfo: 1
   m_Name: TerrainRoot
@@ -588,6 +589,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &214178944
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 214178941}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f62b77ba13b736f40b2508e23784bd71, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  drawObstacles: 1
+  drawVehicle: 1
+  drawMonsters: 1
+  drawProjectiles: 1
+  onlyWhenSelected: 0
+  obstacleColor: {r: 0.2, g: 1, b: 0.4, a: 0.85}
+  obstacleDisabledColor: {r: 0.6, g: 0.6, b: 0.6, a: 0.35}
+  vehicleColor: {r: 0.2, g: 0.85, b: 1, a: 0.9}
+  monsterColor: {r: 1, g: 0.6, b: 0.15, a: 0.9}
+  projectileColor: {r: 1, g: 0.9, b: 0.2, a: 0.8}
 --- !u!1 &235274849
 GameObject:
   m_ObjectHideFlags: 0
@@ -1080,6 +1103,8 @@ MonoBehaviour:
   bonusTurretDamage: 0
   bonusTurretRange: 0
   survivalBonusPct: 0
+  bonusHeadlightRange: 0
+  bonusHeadlightIntensity: 0
   parts:
   - displayName: "\u8F66\u4F53\u5916\u58F3"
     durability: 100

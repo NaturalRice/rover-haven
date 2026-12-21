@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48a04a71e986de640a53f0f26ad663b5, type: 3}
+  m_Name: m_berry_bush
+  m_EditorClassIdentifier: 
+  sourceModel: m_berry_bush
+  sourceTriangles: 2982
+  usedTriangles: 1924
+  circleCenter: {x: 0.0040206313, y: -0.013806883}
+  circleRadius: 0.7207493
+  hull:
+  - {x: -0.6659964, y: -0.2208923}
+  - {x: -0.66406244, y: -0.23323075}
+  - {x: -0.5686542, y: -0.41359982}
+  - {x: -0.2990431, y: -0.62984014}
+  - {x: -0.13064235, y: -0.6772674}
+  - {x: 0.28102362, y: -0.6792007}
+  - {x: 0.3685672, y: -0.61478764}
+  - {x: 0.5545893, y: -0.46461356}
+  - {x: 0.6769764, y: -0.24687995}
+  - {x: 0.68020636, y: -0.23696138}
+  - {x: 0.7051588, y: -0.15592402}
+  - {x: 0.70622265, y: 0.12969507}
+  - {x: 0.66080534, y: 0.26668698}
+  - {x: 0.514087, y: 0.48365644}
+  - {x: 0.43803492, y: 0.5409306}
+  - {x: 0.33401158, y: 0.6111194}
+  - {x: 0.2105835, y: 0.6767084}
+  - {x: -0.15298639, y: 0.6610082}
+  - {x: -0.36047873, y: 0.55194694}
+  - {x: -0.53085333, y: 0.44817346}
+  - {x: -0.61123663, y: 0.36161035}
+  - {x: -0.6622038, y: 0.13354766}

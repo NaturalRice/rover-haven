@@ -33,6 +33,7 @@ namespace RoverHaven
         MonsterModelRig rig;      // 美术模型的程序化动画（为空走灰盒）
         Vector3 lastPos;          // 上一帧位置，用于推算移动速度
         float locomotion;         // 0..1 移动强度（平滑）
+        MonsterJump jump;         // 通用跳跃（扑击）组件（MonsterManager 生成时挂载）
 
         static VehicleController vehicle;
         static TerrainGenerator terrain;
@@ -47,8 +48,52 @@ namespace RoverHaven
             if (vehicle == null) vehicle = gm != null ? gm.Vehicle : FindObjectOfType<VehicleController>();
             if (terrain == null) terrain = gm != null ? gm.Terrain : FindObjectOfType<TerrainGenerator>();
             if (player == null) player = gm != null ? gm.Player : FindObjectOfType<PlayerStats>();
+            jump = GetComponent<MonsterJump>();
             bobPhase = Random.value * 10f;
             wanderTarget = home;
+        }
+
+        // ---- 供 MonsterJump（通用跳跃/扑击组件）读取/调用的公开接口 ----
+
+        /// <summary>侦测范围（米）。</summary>
+        public float DetectRange => detectRange;
+        /// <summary>是否已仇恨（被攻击或碾压过）。</summary>
+        public bool IsAggroed => aggro;
+
+        /// <summary>当前目标位置：步行时追击玩家，否则追击基地车。</summary>
+        public Vector3 GetTargetPosition()
+        {
+            var mode = PlayerModeController.Instance;
+            if (mode != null && mode.OnFoot) return mode.ActivePosition;
+            return vehicle != null ? vehicle.transform.position : transform.position;
+        }
+
+        /// <summary>播放攻击/扑击姿势（跳跃前摇、起跳时调用）。</summary>
+        public void PlayAttackVisual() => LungeVisual();
+
+        /// <summary>跳跃落地扑击：对当前目标（步行玩家/基地车）造成扑击伤害，复用原有攻击伤害路径。</summary>
+        public void PounceAttack(float amount)
+        {
+            if (IsDead) return;
+            var mode = PlayerModeController.Instance;
+            bool playerOnFoot = mode != null && mode.OnFoot;
+            if (playerOnFoot)
+            {
+                if (player == null) return;
+                player.hp = Mathf.Max(0f, player.hp - amount);
+                if (player.hp <= 0f && mode != null) mode.HandlePlayerDeath();
+            }
+            else
+            {
+                var stats = vehicle != null ? vehicle.GetComponent<VehicleStats>() : null;
+                if (stats == null) return;
+                stats.hp = Mathf.Max(0f, stats.hp - amount);
+                if (stats.parts.Count > 0)
+                {
+                    var part = stats.parts[Random.Range(0, stats.parts.Count)];
+                    part.durability = Mathf.Max(0f, part.durability - partDamage);
+                }
+            }
         }
 
         /// <summary>由管理器生成时调用：按类型从配置读取属性（hpScale/damageScale 用于难度与演示）。</summary>
@@ -115,6 +160,9 @@ namespace RoverHaven
                 new Vector2(vehicle.transform.position.x, vehicle.transform.position.z));
             if (vehDist < monsters.monsterRadius + combat.crushRadius && Mathf.Abs(vehicle.Speed) > combat.crushSpeedThreshold)
                 TakeDamage(Mathf.Abs(vehicle.Speed) * combat.crushDamageFactor);
+
+            // 跳跃（扑击）前摇/空中：由 MonsterJump 驱动位移与落地，常规寻路/攻击与贴地暂停
+            if (jump != null && jump.Busy) return;
 
             bool canDetect = dist < detectRange || aggro;
 

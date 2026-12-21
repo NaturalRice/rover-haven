@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48a04a71e986de640a53f0f26ad663b5, type: 3}
+  m_Name: m_rock_1_low
+  m_EditorClassIdentifier: 
+  sourceModel: m_rock_1_low
+  sourceTriangles: 970
+  usedTriangles: 775
+  circleCenter: {x: 0.00835101, y: -0.11327316}
+  circleRadius: 0.9942889
+  hull:
+  - {x: -0.9821833, y: -0.19960019}
+  - {x: -0.89783317, y: -0.30670133}
+  - {x: -0.069335565, y: -0.86842453}
+  - {x: -0.036232356, y: -0.8899198}
+  - {x: 0.5965111, y: -0.736084}
+  - {x: 0.85797846, y: -0.54342276}
+  - {x: 0.97438145, y: -0.34863615}
+  - {x: 0.97829497, y: -0.24469152}
+  - {x: 0.9284824, y: 0.07608101}
+  - {x: 0.6175332, y: 0.5964215}
+  - {x: 0.38389593, y: 0.7469748}
+  - {x: 0.16045558, y: 0.8284065}
+  - {x: -0.010953655, y: 0.8808284}
+  - {x: -0.12461018, y: 0.8432128}
+  - {x: -0.6015274, y: 0.60720813}
+  - {x: -0.8289608, y: 0.26601878}
+  - {x: -0.88362354, y: 0.15760979}

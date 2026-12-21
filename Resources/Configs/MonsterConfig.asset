@@ -32,6 +32,21 @@ MonoBehaviour:
   separationRadius: 1.4
   separationStrength: 0.8
   deepWaterMargin: 0.4
+  jumpEnabled: 1
+  jumpWindup: 0.35
+  jumpVelocity: 6.5
+  jumpMaxHeight: 2.5
+  jumpGravity: 16
+  jumpCooldown: 4
+  jumpCooldownRandom: 1.5
+  jumpStartDelayRandom: 2
+  jumpMinDist: 4
+  jumpMaxDist: 12
+  jumpTargetHeightUp: 1.5
+  jumpTargetHeightDown: 2
+  jumpHorizontalSpeed: 6
+  jumpPounceDamage: 6
+  jumpPounceRadius: 2.2
   zombieNearSteelRadius: 60
   beastMaxHeight: 42
   insectWaterCheckRadius: 12
